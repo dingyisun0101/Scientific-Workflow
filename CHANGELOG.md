@@ -1,6 +1,6 @@
 # Changelog
 
-## Rust 0.17.0 — 2026-11-28 / Python 0.7.0 — source companion
+## Rust 0.17.0 — 2026-11-28 / Python 0.7.0 — coordinated companion
 
 - Fully breaking schema-2 studies split science, runtime policy and parameters;
   explicit headless/dashboard interfaces replace terminal-dependent execution.
@@ -20,7 +20,8 @@
   and macros 0.2.2 to Syn 3.0.10. Qualify NumPy 2.5.5, threadpoolctl 3.8.0 and
   Maturin 1.16.0; update the official CI actions.
 - Publish the independent protocol/client/controller/dashboard 0.1.0 crates.
-  Python remains a coordinated source companion; no PyPI release is included.
+  Distribute the coordinated Python 0.7.0 source and manylinux_2_28 x86_64 wheel
+  through the v0.17.0 GitHub release. PyPI upload awaits a publishing credential.
 - Coordinate migration, agent guidance, examples, protocols, qualification and CI.
   Scientific state/observation and recording v7/v8 readers remain supported.
 

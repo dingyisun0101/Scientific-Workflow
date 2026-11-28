@@ -8,10 +8,12 @@ cargo install scientific-workflow-cli --version 0.1.0 --locked
 cargo install scientific-workflow-dashboard --version 0.1.0 --locked
 ```
 
-Install the coordinated Python 0.7.0 companion with
-`python -m pip install 'scientific-workflow[npy]==0.7.0'` in Python 3.14+. Linux
-x86_64 wheels require glibc 2.28+; building the source distribution requires Rust
-1.97+. A source checkout can also build/install the controller and dashboard:
+Download the coordinated Python 0.7.0 companion from the
+[v0.17.0 release assets](https://github.com/dingyisun0101/Scientific-Workflow/releases/tag/v0.17.0),
+verify SHA256SUMS, then install with
+`python -m pip install 'scientific_workflow-0.7.0-cp314-abi3-manylinux_2_28_x86_64.whl[npy]'`.
+PyPI upload awaits its publishing credential. Linux x86_64 wheels require glibc
+2.28+; building the source distribution requires Rust 1.97+. A source checkout can also build/install the controller and dashboard:
 
 ```sh
 cargo build --workspace --locked

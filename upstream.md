@@ -53,9 +53,11 @@ The supported Rust minimum remains 1.97; the pinned CI qualification uses it.
 
 Release versions are core 0.17.0, macros 0.2.2, and first public releases 0.1.0
 of protocol/client/controller/dashboard. The native bridge is private to Python
-packaging (`publish = false`); the source companion stays coordinated at 0.7.0.
+packaging (`publish = false`); the companion stays coordinated at 0.7.0.
 The six public Rust crates were published and their downloaded checksums verified
-on crates.io on 2026-11-28; Python was not published to PyPI. See
+on crates.io on 2026-11-28. Python wheel/source assets are distributed in the
+[v0.17.0 GitHub release](https://github.com/dingyisun0101/Scientific-Workflow/releases/tag/v0.17.0);
+PyPI upload awaits its publishing credential. See
 [qualification](docs/upgrade-validation.md) for the recorded tests and provider
 limits. No third-party source forks or resolution overrides are used.
 

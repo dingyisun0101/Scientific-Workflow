@@ -1,8 +1,8 @@
 # Upgrade qualification — 28 November 2026
 
 Release qualification: Rust core 0.17.0, macros 0.2.2, and first releases of
-protocol/client/controller/dashboard 0.1.0. Python 0.7.0 is the coordinated source
-companion; PyPI publication is outside this release. The complete qualification
+protocol/client/controller/dashboard 0.1.0. Python 0.7.0 is the coordinated
+companion, distributed as a verified GitHub release wheel and source archive. The complete qualification
 was rerun after the [latest dependency refresh](../upstream.md). Tests used Linux,
 Rust 1.98.1 and Python 3.14.4. Rust 1.97.0 separately checked every workspace
 target and feature, confirming the advertised minimum; CI pins it.
@@ -75,8 +75,33 @@ all six SHA-256 checksums exactly matched the tested, prepared packages.
 | [scientific-workflow-cli](https://crates.io/crates/scientific-workflow-cli/0.1.0) | 0.1.0 |
 | [scientific-workflow-dashboard](https://crates.io/crates/scientific-workflow-dashboard/0.1.0) | 0.1.0 |
 
-The source companion remains Python 0.7.0; no PyPI publication was requested.
+Python 0.7.0 publication is authorized. Its portable wheel and source archive
+are available in the [v0.17.0 GitHub release](https://github.com/dingyisun0101/Scientific-Workflow/releases/tag/v0.17.0);
+PyPI upload awaits a separately configured publishing credential.
 The source and migration documentation are committed with the qualified 0.17
 release as part of the downstream migration-readiness pass. The ignored
 `target/release-prepared/0.17.0/` directory retains all six exact archives,
 SHA256SUMS, a machine-readable release manifest and the successful publish log.
+
+## Downstream migration pilot
+
+The Fandong pilot used the published Rust crates and the portable Python 0.7 wheel.
+Two sequential N=96 replicates crossed two means and all three initialization
+controls (twelve cases, twelve-update maximum). All 166 numeric arrays, coordinates,
+dtypes and shapes matched the independently executed 0.16.1 baseline bit for bit
+on the same host. The aggregate SHA-256 was
+`8917165902320f68ad230f587a931bbe55dddd5b56929cefb6fbc3d8da5d16d1`.
+Two captured Python analysis tasks completed. Standard sealing removed 76 raw
+keys; after deletion of the run workspace, retained NPY readback and analysis of
+all twelve cases still passed. The pilot required downstream selector, config and
+artifact-adapter changes; no framework fix or 0.17.1 release was justified.
+
+The Linux x86_64 wheel targets manylinux_2_28 and Python 3.14's stable ABI, built
+with Maturin 1.16.0 and Zig. It passed all 49 companion tests, and both wheel and
+source archive passed Twine checks. GitHub release downloads were verified against
+the attached checksums. The wheel SHA-256 is
+`d9e79653069a8e99859aa8467cc269bd57e916b36b128bbcf034345383bf8b6a`;
+the source archive SHA-256 is
+`a5801736f742fe98f6143d9107fdfab7be2f53b08ded26b9552cedfc7d56c639`.
+Generated pilot recordings, arrays, caches and disposable environments are removed
+after validation; compact downstream evidence is retained in source control.
