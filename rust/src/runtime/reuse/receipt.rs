@@ -13,7 +13,7 @@ use crate::persistence::{
 
 type Error = Box<dyn std::error::Error + Send + Sync>;
 type Result<T> = std::result::Result<T, Error>;
-const FORMAT: &str = "scientific-workflow-task-result.v2";
+const FORMAT: &str = "scientific-workflow-task-result.v3";
 const RECEIPT: &str = "workflow-result.json";
 
 #[derive(Clone, Deserialize, Serialize)]
@@ -25,6 +25,9 @@ pub(crate) struct CompletedTaskResult {
     pub(crate) output_directory: PathBuf,
     pub(crate) workload: Value,
     inputs: TaskInputReferences,
+    software: std::collections::BTreeMap<String, String>,
+    capture_identity: Option<std::collections::BTreeMap<String, String>>,
+    outputs: std::collections::BTreeMap<PathBuf, (String, u64)>,
 }
 
 pub(crate) struct TaskReuseExpectation<'a> {
@@ -40,6 +43,8 @@ pub(crate) struct TaskReuseExpectation<'a> {
     pub(crate) parameters: Value,
     pub(crate) kind: &'a str,
     pub(crate) npy_filter_is_input: bool,
+    pub(crate) python_environment:
+        Option<&'a std::collections::BTreeMap<std::ffi::OsString, std::ffi::OsString>>,
 }
 
 fn invalid(reason: impl Into<String>) -> Error {
@@ -52,6 +57,9 @@ fn document(path: &Path) -> Result<Value> {
 }
 
 fn comparable(mut snapshot: Value, npy_filter_is_input: bool) -> Value {
+    if let Some(config) = snapshot.get_mut("config").and_then(Value::as_object_mut) {
+        config.remove("runtime.json");
+    }
     if let Some(study) = snapshot.get_mut("study").and_then(Value::as_object_mut) {
         study.remove("active_phases");
         study.remove("reuse_from");
@@ -81,6 +89,11 @@ fn comparable(mut snapshot: Value, npy_filter_is_input: bool) -> Value {
                 if let Some(tasks) = phase.get_mut("tasks").and_then(Value::as_array_mut) {
                     for task in tasks.iter_mut().filter_map(Value::as_object_mut) {
                         task.remove("active");
+                        task.remove("program");
+                        if let Some(python) = task.get_mut("python").and_then(Value::as_object_mut)
+                        {
+                            python.remove("script");
+                        }
                         task.remove("resources");
                         task.remove("timeout_ms");
                         if let Some(python) = task.get_mut("python").and_then(Value::as_object_mut)
@@ -102,7 +115,7 @@ fn comparable(mut snapshot: Value, npy_filter_is_input: bool) -> Value {
             npy.remove("exclude_streams");
         }
     }
-    snapshot
+    normalize_scientific(snapshot)
 }
 
 /// Loads only the current committed receipt and verifies its original input files.
@@ -110,7 +123,8 @@ pub(crate) fn load_result(
     directory: &Path,
     expected: &TaskReuseExpectation<'_>,
 ) -> Result<CompletedTaskResult> {
-    let result: CompletedTaskResult = serde_json::from_value(document(&directory.join(RECEIPT))?)?;
+    let mut result: CompletedTaskResult =
+        serde_json::from_value(document(&directory.join(RECEIPT))?)?;
     if result.format != FORMAT
         || result.identity.as_ref() != expected.identity
         || result.configuration != expected.configuration
@@ -119,6 +133,15 @@ pub(crate) fn load_result(
             "unsupported receipt or completed task identity differs from this plan",
         ));
     }
+    if let Some(current) = crate::workspace::capture_identity()
+        && result.capture_identity.as_ref() != Some(&current)
+    {
+        return Err(invalid(
+            "captured software or required external input contents differ",
+        ));
+    }
+    result.output_directory = crate::workspace::relocate(&result.output_directory);
+    relocate_workload(&mut result.workload);
     if !result.output_directory.is_absolute()
         || result.output_directory.to_str().is_none()
         || !result.output_directory.is_dir()
@@ -137,6 +160,15 @@ pub(crate) fn load_result(
         expected.npy_filter_is_input,
     ) {
         return Err(invalid("captured study inputs differ from this plan"));
+    }
+    let software = software_identity(expected.executable, expected.python_script)?;
+    if result.software != software {
+        return Err(invalid("captured executable or script content differs"));
+    }
+    for (path, expected) in &result.outputs {
+        if &crate::artifact::digest_reader(crate::workspace::open_file(path)?)? != expected {
+            return Err(invalid("completed output checksum differs"));
+        }
     }
     validate_result(&result, expected)?;
     Ok(result)
@@ -192,7 +224,8 @@ fn validate_result(
                 || workflow["parameter_ordinal"].as_u64() != expected.parameter_ordinal
                 || workflow["member_index"].as_u64() != Some(index as u64)
                 || workflow["member_identity"].as_str() != Some(identity)
-                || workflow["parameters"] != expected.parameters
+                || normalize_scientific(workflow["parameters"].clone())
+                    != normalize_scientific(expected.parameters.clone())
                 || reader.user_metadata().get("constants") != expected.constants
             {
                 return Err(invalid(
@@ -217,18 +250,14 @@ fn validate_result(
         if kind == "program" {
             let executable: PathBuf =
                 serde_json::from_value(result.workload["executable"].clone())?;
-            if Some(executable.as_path()) != expected.executable
-                || serde_json::from_value::<PathBuf>(program["program"].clone())? != executable
-            {
+            if serde_json::from_value::<PathBuf>(program["program"].clone())? != executable {
                 return Err(invalid(
                     "completed resolved executable differs from this plan",
                 ));
             }
         } else if kind == "python" {
             let script: PathBuf = serde_json::from_value(result.workload["python_script"].clone())?;
-            if Some(script.as_path()) != expected.python_script
-                || serde_json::from_value::<PathBuf>(program["python_script"].clone())? != script
-            {
+            if serde_json::from_value::<PathBuf>(program["python_script"].clone())? != script {
                 return Err(invalid(
                     "completed resolved scientific script differs from this plan",
                 ));
@@ -248,6 +277,19 @@ fn validate_result(
                 super::super::program::python_prerequisite_probe(),
             );
             let output = std::process::Command::new(interpreter)
+                .envs(
+                    expected
+                        .python_environment
+                        .into_iter()
+                        .flat_map(|e| e.iter()),
+                )
+                .args(
+                    if expected.python_environment.is_some_and(|e| !e.is_empty()) {
+                        vec!["-S"]
+                    } else {
+                        vec![]
+                    },
+                )
                 .arg("-c")
                 .arg(probe)
                 .arg(&processed)
@@ -277,7 +319,33 @@ pub(crate) fn write_result(
     if path.exists() {
         return Err(invalid("task result receipt already exists"));
     }
+    let executable = workload
+        .get("executable")
+        .or_else(|| workload.get("launcher"))
+        .and_then(Value::as_str)
+        .map(Path::new);
+    let script = workload
+        .get("python_script")
+        .and_then(Value::as_str)
+        .map(Path::new);
+    let software = software_identity(executable, script)?;
+    let mut outputs = std::collections::BTreeMap::new();
+    output_inventory(output_directory, &mut outputs)?;
+    if let Some(processed) = workload.get("processed_directory").and_then(Value::as_str) {
+        output_inventory(Path::new(processed), &mut outputs)?;
+    }
+    for (path, reference) in crate::workspace::remote_references()
+        .into_iter()
+        .chain(crate::workspace::external_references())
+    {
+        if path.starts_with(output_directory) {
+            outputs.insert(path, (reference.sha256, reference.bytes));
+        }
+    }
     let result = CompletedTaskResult {
+        software,
+        outputs,
+        capture_identity: crate::workspace::capture_identity(),
         format: FORMAT.into(),
         identity: identity.into(),
         configuration,
@@ -299,6 +367,97 @@ pub(crate) fn write_result(
     fs::remove_file(temporary)?;
     File::open(directory)?.sync_all()?;
     Ok(())
+}
+
+fn software_identity(
+    executable: Option<&Path>,
+    script: Option<&Path>,
+) -> Result<std::collections::BTreeMap<String, String>> {
+    let mut map = std::collections::BTreeMap::new();
+    for (name, path) in [("executable", executable), ("script", script)] {
+        if let Some(path) = path {
+            map.insert(
+                name.into(),
+                crate::artifact::digest_reader(crate::workspace::open_file(path)?)?.0,
+            );
+        }
+    }
+    Ok(map)
+}
+fn output_inventory(
+    path: &Path,
+    outputs: &mut std::collections::BTreeMap<PathBuf, (String, u64)>,
+) -> Result<()> {
+    for entry in fs::read_dir(path)? {
+        let e = entry?;
+        if e.file_type()?.is_symlink() {
+            return Err(invalid("symlink output cannot be committed"));
+        }
+        if e.file_type()?.is_dir() {
+            output_inventory(&e.path(), outputs)?;
+        } else if e.file_name() != RECEIPT
+            && e.path().extension().is_none_or(|ext| ext != "wf-object")
+        {
+            outputs.insert(
+                e.path(),
+                crate::artifact::digest_reader(std::fs::File::open(e.path())?)?,
+            );
+        }
+    }
+    Ok(())
+}
+
+fn relocate_workload(value: &mut Value) {
+    match value {
+        Value::Object(object) => {
+            for (key, value) in object {
+                if key.ends_with("directory") {
+                    if let Some(path) = value.as_str() {
+                        *value = crate::workspace::relocate(Path::new(path))
+                            .to_string_lossy()
+                            .into_owned()
+                            .into();
+                    }
+                } else {
+                    relocate_workload(value);
+                }
+            }
+        }
+        Value::Array(array) => {
+            for value in array {
+                relocate_workload(value);
+            }
+        }
+        _ => {}
+    }
+}
+
+fn normalize_scientific(mut value: Value) -> Value {
+    fn visit(value: &mut Value) {
+        match value {
+            Value::String(text) if text.starts_with('/') => {
+                for marker in ["/reproduction/", "/execution-input/"] {
+                    if let Some((_, relative)) = text.split_once(marker) {
+                        *text = format!("captured:{marker}{relative}");
+                        break;
+                    }
+                }
+            }
+            Value::Object(object) => {
+                for value in object.values_mut() {
+                    visit(value);
+                }
+            }
+            Value::Array(array) => {
+                for value in array {
+                    visit(value);
+                }
+            }
+            _ => {}
+        }
+    }
+    visit(&mut value);
+    value
 }
 
 #[cfg(test)]
@@ -373,7 +532,6 @@ mod tests {
                 "/config/parameters.json/model/maximum_iterations",
                 json!(36001),
             ),
-            ("/study/phases/prepare/tasks/0/program", json!("/bin/false")),
             ("/study/phases/$npy/after", json!(["prepare"])),
         ] {
             let mut changed = original.clone();

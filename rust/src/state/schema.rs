@@ -113,7 +113,7 @@ pub struct SystemStateSchema {
 ///
 /// An execution unit may return this descriptor from
 /// [`ExecutionUnit::standard_state_schema`](crate::task::ExecutionUnit::standard_state_schema)
-/// when its ordinary state layout is fixed by a linked dependency. Study
+/// when its ordinary state layout is fixed by a linked dependency. StudyPlan
 /// validates and caches the borrowed document during preflight. The provider
 /// performs no filesystem IO and retains no project or runtime state.
 #[derive(Clone, Copy, Debug)]
@@ -125,7 +125,7 @@ pub struct StateSchemaProvider {
 impl StateSchemaProvider {
     /// Declares one stable provider identity and its complete JSON template.
     ///
-    /// Validation is intentionally deferred to Study or [`Self::resolve`] so
+    /// Validation is intentionally deferred to StudyPlan or [`Self::resolve`] so
     /// this constructor can remain `const` and providers can expose ordinary
     /// static descriptors.
     pub const fn new(id: &'static str, document: &'static [u8]) -> Self {
@@ -144,7 +144,7 @@ impl StateSchemaProvider {
 
     /// Validates this embedded document and returns its immutable state schema.
     ///
-    /// This is the direct-integration counterpart to Study's automatic
+    /// This is the direct-integration counterpart to StudyPlan's automatic
     /// provider resolution. It performs no filesystem IO. Each call creates a
     /// new schema allocation; composed Workflow studies resolve and cache one
     /// allocation per provider identity during preflight.

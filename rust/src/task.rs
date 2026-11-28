@@ -3,12 +3,14 @@
 //! Application authors implement the crate-root [`ExecutionUnit`] contract and
 //! register the implementation with
 //! `#[scientific_workflow::execution_unit("key")]`.
-//! Study creates execution-unit tasks from registrations plus resolved constants and
+//! StudyPlan creates execution-unit tasks from registrations plus resolved constants and
 //! creates program tasks directly from declarative executable paths. Python
 //! declarations are lowered by Config to the same program boundary. All use
 //! one private Task definition; adapters and execution ports remain crate-private.
 
 mod catalog;
+mod context;
+pub use context::TaskContext;
 mod definition;
 pub mod dependencies;
 mod execution;

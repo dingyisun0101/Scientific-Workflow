@@ -1,3 +1,6 @@
+> Historical version-specific migration. For the current breaking generation,
+> follow [migration.md](migration.md). This document does not define current runtime behavior.
+
 # Migrating to Rust 0.13.5 and Python 0.4.3
 
 **THIS PATCH RELEASE CONTAINS BREAKING API CHANGES.** The patch increments were

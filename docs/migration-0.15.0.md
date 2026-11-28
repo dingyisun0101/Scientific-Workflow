@@ -1,3 +1,6 @@
+> Historical version-specific migration. For the current breaking generation,
+> follow [migration.md](migration.md). This document does not define current runtime behavior.
+
 # Rust 0.15.0 / Python 0.5.0 migration
 
 This coordinated release preserves scientific APIs and recording formats 7/8.

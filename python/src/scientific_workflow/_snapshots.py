@@ -37,7 +37,7 @@ def read(path: Path, kind: str):
         raise ValueError(f"expected task-owned {_FILES[kind]} at {path}")
     for filename, expected_format in (
         ("program.json", "scientific-workflow-program-v2"),
-        ("workflow-result.json", "scientific-workflow-task-result.v2"),
+        ("workflow-result.json", "scientific-workflow-task-result.v3"),
     ):
         authority_path = root / filename
         if authority_path.exists():

@@ -1,3 +1,3 @@
 [workspace]
-members = ["rust", "macros", "examples/attractor_2d", "examples/dependency_pipeline"]
+members = ["rust", "macros", "protocol", "client", "cli", "dashboard", "python/native", "examples/standalone_study", "examples/attractor_2d", "examples/dependency_pipeline"]
 resolver = "3"

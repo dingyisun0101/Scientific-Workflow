@@ -2,8 +2,8 @@
 
 use std::path::Path;
 
+use scientific_workflow::RuntimeError;
 use scientific_workflow::WorkflowError;
-use scientific_workflow::runtime::RuntimeError;
 use scientific_workflow::study::StudyError;
 
 #[test]
@@ -42,16 +42,11 @@ fn specialized_capabilities_live_at_their_owning_module_roots() {
         StoredStateSeriesReader,
     };
     #[allow(unused_imports)]
-    use scientific_workflow::runtime::{
-        MemberRunSummary, PhaseRunSummary, ReplicateRunSummary, RunSummary, RuntimeError,
-        TaskRunKind, TaskRunSummary, execute,
-    };
-    #[allow(unused_imports)]
     use scientific_workflow::state::{StateFieldSchema, StateSchemaProvider};
     #[allow(unused_imports)]
     use scientific_workflow::study::{
         PhasePlanSummary, PlanFailurePolicy, PlanReplicateScheduling, PlanSummary, PlannedTaskKind,
-        Study, StudyError, TaskPlanSummary,
+        StudyError, StudyPlan, TaskPlanSummary,
     };
 }
 
@@ -63,7 +58,7 @@ fn workflow_error_preserves_stage_conversion_and_thread_safety() {
     let study = WorkflowError::from(StudyError::TaskIdentityOverflow);
     assert!(matches!(
         study,
-        WorkflowError::Study(StudyError::TaskIdentityOverflow)
+        WorkflowError::StudyPlan(StudyError::TaskIdentityOverflow)
     ));
 
     let runtime = WorkflowError::from(RuntimeError::ExecutionCancelled);
@@ -100,11 +95,9 @@ fn workflow_error_transparently_preserves_display_and_source_chain() {
 }
 
 #[test]
-fn runtime_accepts_only_a_completed_study() {
-    let _execute: fn(
-        scientific_workflow::study::Study,
-    ) -> Result<
-        scientific_workflow::runtime::RunSummary,
-        scientific_workflow::runtime::RuntimeError,
-    > = scientific_workflow::runtime::execute;
+fn controller_returns_an_independent_run_handle() {
+    let _start: fn(&Path) -> Result<scientific_workflow::RunHandle, WorkflowError> =
+        scientific_workflow::start;
+    let _check: fn(&Path) -> Result<scientific_workflow::CheckReport, WorkflowError> =
+        scientific_workflow::check;
 }

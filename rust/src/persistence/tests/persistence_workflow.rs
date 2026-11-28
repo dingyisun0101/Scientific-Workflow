@@ -360,7 +360,7 @@ fn complete_scientific_workflow_is_consistent_and_observable() {
     assert_eq!(decoder_keys, ["activity", "population", "space"]);
 
     let reader = StoredStateSeriesReader::open_completed_recording(&run_path, decoders).unwrap();
-    assert_eq!(reader.recording_directory(), run_path);
+    assert_eq!(reader.recording_directory(), Some(run_path.as_path()));
     assert_eq!(
         reader.stream_names().collect::<Vec<_>>(),
         ["signal", "space"]

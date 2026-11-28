@@ -1,0 +1,8 @@
+[package]
+name="workflow-standalone-study"
+version="0.1.0"
+edition="2024"
+publish=false
+[dependencies]
+scientific-workflow={path="../../rust",version="0.17.0"}
+serde={version="1.0.229",features=["derive"]}

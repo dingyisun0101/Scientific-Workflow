@@ -1,3 +1,6 @@
+> Historical version-specific migration. For the current breaking generation,
+> follow [migration.md](migration.md). This document does not define current runtime behavior.
+
 # Migrating to Rust 0.14.0 compute allocation
 
 Rust 0.14.0 replaces the single shared Rayon pool from 0.13.x. There is no

@@ -9,12 +9,12 @@ use crate::state::{SystemStateSchema, schema_from_json_value};
 use crate::task::{ExecutionUnitCatalog, Task};
 
 use super::error::StudyError;
-use super::plan::{Study, StudyPhase, StudyTask};
+use super::plan::{StudyPhase, StudyPlan, StudyTask};
 
 pub(crate) fn compile(
     project: ProjectSpecification,
     catalog: &ExecutionUnitCatalog,
-) -> Result<Study, StudyError> {
+) -> Result<StudyPlan, StudyError> {
     let mut schemas = BTreeMap::new();
     for (name, document) in project.state_schemas() {
         let document: &StateSchemaDocument = document;
@@ -137,6 +137,7 @@ pub(crate) fn compile(
             };
             let identity = format!("{}/{output_ordinal:06}/{identity_suffix}", phase.name());
             tasks.push(StudyTask {
+                artifacts: resolved.artifacts().clone(),
                 active: match resolved {
                     ResolvedTask::ExecutionUnit { active, .. } => *active,
                     ResolvedTask::Program { .. } => true,
@@ -166,7 +167,7 @@ pub(crate) fn compile(
             failure_policy: phase.failure_policy(),
         });
     }
-    Ok(Study::from_parts(project, phases.into_boxed_slice()))
+    Ok(StudyPlan::from_parts(project, phases.into_boxed_slice()))
 }
 
 /// Presentation labels use only varying resolved values; identity stays stable.

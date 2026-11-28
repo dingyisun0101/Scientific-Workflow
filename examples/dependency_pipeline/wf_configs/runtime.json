@@ -1,0 +1,21 @@
+{
+  "threads": 2,
+  "compute": {
+    "mode": "isolated"
+  },
+  "active_phases": [
+    0,
+    1,
+    2,
+    3
+  ],
+  "interface": "headless",
+  "storage": {
+    "backend": "filesystem",
+    "root": "/tmp/workflow-examples/dependency_pipeline/results"
+  },
+  "workspace": {
+    "root": "/tmp/workflow-examples/dependency_pipeline/work",
+    "max_bytes": 1073741824
+  }
+}

@@ -27,8 +27,8 @@
 //! reader without exposing the private raw-record machinery.
 
 use std::fmt;
-use std::fs::{self, File};
-use std::io::{BufRead, BufReader};
+use std::fs;
+use std::io::{BufRead, BufReader, Read};
 use std::path::{Path, PathBuf};
 
 use serde::de::{SeqAccess, Visitor};
@@ -53,6 +53,7 @@ const METADATA_FILE: &str = "metadata.json";
 /// non-Clone because registered decoders may not have meaningful clone
 /// semantics.
 pub struct StoredStateSeriesReader {
+    artifacts: Option<crate::artifact::ArtifactSet>,
     root: PathBuf,
     metadata_path: PathBuf,
     metadata: RecordingMetadata,
@@ -102,6 +103,7 @@ impl StoredStateSeriesReader {
         }
         let timing = RecordingTiming::from_stored(&metadata.timing, &metadata_path)?;
         Ok(Self {
+            artifacts: None,
             root,
             metadata_path,
             metadata,
@@ -110,9 +112,45 @@ impl StoredStateSeriesReader {
         })
     }
 
-    /// Returns the recording directory exactly as supplied at construction.
-    pub fn recording_directory(&self) -> &Path {
-        &self.root
+    /// Opens a recording directly through verified artifacts without a local copy.
+    pub fn from_artifacts(
+        artifacts: crate::artifact::ArtifactSet,
+        decoders: JsonPayloadDecoderRegistry,
+    ) -> Result<Self, PersistenceError> {
+        let root = PathBuf::from(artifacts.prefix());
+        let metadata_path = root.join(METADATA_FILE);
+        let input = artifacts
+            .reader(METADATA_FILE)
+            .map_err(|source| PersistenceError::Io {
+                operation: "open artifact metadata",
+                path: metadata_path.clone(),
+                source,
+            })?;
+        let metadata: RecordingMetadata =
+            serde_json::from_reader(input).map_err(|source| PersistenceError::Json {
+                operation: "parse artifact metadata",
+                path: metadata_path.clone(),
+                source,
+            })?;
+        metadata.validate(&metadata_path)?;
+        if !matches!(metadata.status, RecordingStatus::Complete) {
+            return Err(PersistenceError::RecordingNotComplete {
+                path: metadata_path,
+            });
+        }
+        let timing = RecordingTiming::from_stored(&metadata.timing, &metadata_path)?;
+        Ok(Self {
+            artifacts: Some(artifacts),
+            root,
+            metadata_path,
+            metadata,
+            timing,
+            decoders,
+        })
+    }
+    /// Returns a local recording path, or None for an artifact-backed reader.
+    pub fn recording_directory(&self) -> Option<&Path> {
+        self.artifacts.is_none().then_some(self.root.as_path())
     }
 
     /// Iterates declared stream names in deterministic metadata order.
@@ -261,7 +299,37 @@ impl StoredStateSeriesReader {
                 stream: declaration.name.clone(),
             })?;
         let path = self.root.join(&declaration.directory).join(&chunk.file);
-        let bytes = read_verified_chunk(&self.metadata_path, &path, chunk)?;
+        let bytes = if let Some(artifacts) = &self.artifacts {
+            let relative = format!("{}/{}", declaration.directory, chunk.file);
+            let mut bytes = Vec::new();
+            artifacts
+                .reader(&relative)
+                .and_then(|r| {
+                    r.take(chunk.bytes.saturating_add(1))
+                        .read_to_end(&mut bytes)
+                })
+                .map_err(|source| PersistenceError::Io {
+                    operation: "read artifact chunk",
+                    path: path.clone(),
+                    source,
+                })?;
+            if bytes.len() as u64 != chunk.bytes {
+                return Err(PersistenceError::ChunkSizeMismatch {
+                    path: path.clone(),
+                    expected: chunk.bytes,
+                    actual: bytes.len() as u64,
+                });
+            }
+            verify_checksum(
+                &self.metadata_path,
+                &path,
+                &chunk.checksum,
+                Sha256::digest(&bytes),
+            )?;
+            bytes
+        } else {
+            read_verified_chunk(&self.metadata_path, &path, chunk)?
+        };
         let record =
             verified_final_jsonl_record(&self.metadata_path, &path, declaration, chunk, &bytes)?;
         let spec = stream_spec(&self.metadata_path, declaration)?;
@@ -290,8 +358,29 @@ impl StoredStateSeriesReader {
         series: &mut StateSeries,
     ) -> Result<(), PersistenceError> {
         let path = self.root.join(&stream.directory).join(&chunk.file);
-        verify_file_size(&path, chunk.bytes)?;
-        let file = File::open(&path).map_err(|source| {
+        let relative = format!("{}/{}", stream.directory, chunk.file);
+        let file = if let Some(artifacts) = &self.artifacts {
+            let reference =
+                artifacts
+                    .reference(&relative)
+                    .map_err(|source| PersistenceError::Io {
+                        operation: "inspect artifact chunk",
+                        path: path.clone(),
+                        source,
+                    })?;
+            if reference.bytes != chunk.bytes {
+                return Err(PersistenceError::ChunkSizeMismatch {
+                    path: path.clone(),
+                    expected: chunk.bytes,
+                    actual: reference.bytes,
+                });
+            }
+            artifacts.reader(&relative)
+        } else {
+            verify_file_size(&path, chunk.bytes)?;
+            crate::workspace::open_file(&path)
+        }
+        .map_err(|source| {
             if source.kind() == std::io::ErrorKind::NotFound {
                 PersistenceError::MissingChunk { path: path.clone() }
             } else {
@@ -597,8 +686,8 @@ fn stream_spec(
 
 /// Verifies filesystem length before allocating decoded payloads.
 fn verify_file_size(path: &Path, expected: u64) -> Result<(), PersistenceError> {
-    let actual = match fs::metadata(path) {
-        Ok(metadata) => metadata.len(),
+    let actual = match crate::workspace::file_size(path) {
+        Ok(bytes) => bytes,
         Err(source) if source.kind() == std::io::ErrorKind::NotFound => {
             return Err(PersistenceError::MissingChunk {
                 path: path.to_path_buf(),
@@ -629,19 +718,26 @@ pub(crate) fn read_verified_chunk(
     chunk: &ChunkMetadata,
 ) -> Result<Vec<u8>, PersistenceError> {
     verify_file_size(path, chunk.bytes)?;
-    let bytes = fs::read(path).map_err(|source| {
-        if source.kind() == std::io::ErrorKind::NotFound {
-            PersistenceError::MissingChunk {
-                path: path.to_path_buf(),
+    let bytes = crate::workspace::open_file(path)
+        .and_then(|r| {
+            let mut bytes = Vec::new();
+            r.take(chunk.bytes.saturating_add(1))
+                .read_to_end(&mut bytes)?;
+            Ok(bytes)
+        })
+        .map_err(|source| {
+            if source.kind() == std::io::ErrorKind::NotFound {
+                PersistenceError::MissingChunk {
+                    path: path.to_path_buf(),
+                }
+            } else {
+                PersistenceError::Io {
+                    operation: "read verified chunk",
+                    path: path.to_path_buf(),
+                    source,
+                }
             }
-        } else {
-            PersistenceError::Io {
-                operation: "read verified chunk",
-                path: path.to_path_buf(),
-                source,
-            }
-        }
-    })?;
+        })?;
     verify_checksum(metadata_path, path, &chunk.checksum, Sha256::digest(&bytes))?;
     Ok(bytes)
 }

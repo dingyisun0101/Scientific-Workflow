@@ -1,14 +1,15 @@
-# Worked examples
+# Examples
 
-| Example | What you learn | Expected result |
-| --- | --- | --- |
-| [First population study](guide/3-first-study.md) | Minimal Rust model, JSON, and automatic recording. | Six states, final population 15. |
-| [Population figure](guide/9-python-analysis-and-visualization.md) | Extend the first study with a sweep, NPY, and Python plotting. | Two population curves in an SVG. |
-| [Dependency pipeline](../examples/dependency_pipeline/README.md) | Typed checkpoint handoff and whole-series analysis. | Values 7 through 12 in `summary.json`. |
-| [Two-dimensional attractor](../examples/attractor_2d/README.md) | A larger scientific model, six swept tasks, and visualization. | Plot artifacts from converted attractor recordings. |
+- [Standalone study](../examples/standalone_study/README.md): a minimal linked model,
+  split configuration, headless execution, and remote-capable recording.
+- [Dependency pipeline](../examples/dependency_pipeline/README.md): preparation,
+  dependent simulation, built-in NPY, and Python processed products.
+- [Attractor](../examples/attractor_2d/README.md): application-owned numerical science
+  using Physics in Parallel and Workflow observation/recording.
 
-Repository examples consume the online Rust crate and Python companion. Follow
-[installation](guide/2-installation.md) before running them in an interactive
-terminal. Each example's own README contains its commands and scientific context.
-
-[Return to the documentation index](README.md).
+Example destinations default to separate /tmp/workflow-examples subfolders. Copy
+inputs and override runtime storage/workspace for deployment. Inputs are unchanged
+by execution. Use a linked runner for check/start, and --wait for final status.
+Campaign serial/failure cases live in scripts/test_upgrade.py; native Drive and
+TLS remote examples are exercised by isolated test fixtures instead of embedded
+credentials or account-specific checked-in folder IDs.

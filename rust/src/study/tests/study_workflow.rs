@@ -2,7 +2,7 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicU64, Ordering};
 
-use super::{Study, StudyError};
+use super::{StudyError, StudyPlan};
 use crate::runtime::runtime_workflow_tests::execute;
 use scientific_workflow::prelude::*;
 use scientific_workflow::runtime::TaskRunKind;
@@ -180,7 +180,7 @@ impl Project {
     fn new(study: &str, parameters: &str) -> Self {
         let mut study: serde_json::Value = serde_json::from_str(study).unwrap();
         let root = study.as_object_mut().unwrap();
-        root.entry("workflow_schema").or_insert(1.into());
+        root.entry("workflow_schema").or_insert(2.into());
         root.entry("threads").or_insert(2.into());
         root.entry("compute")
             .or_insert_with(|| serde_json::json!({"mode": "auto"}));
@@ -218,7 +218,7 @@ impl Project {
             std::process::id()
         ));
         fs::create_dir_all(root.join("wf_configs/states")).unwrap();
-        fs::write(
+        crate::test_support::write_fixture(
             root.join("wf_configs/study.json"),
             serde_json::to_vec_pretty(&study).unwrap(),
         )
@@ -249,7 +249,7 @@ impl Project {
             std::process::id()
         ));
         fs::create_dir_all(root.join("wf_configs")).unwrap();
-        fs::write(
+        crate::test_support::write_fixture(
             root.join("wf_configs/study.json"),
             serde_json::to_vec_pretty(&study).unwrap(),
         )
@@ -294,20 +294,26 @@ const STUDY: &str = r#"
 fn study_and_its_error_are_send_and_sync() {
     fn assert_send_sync<T: Send + Sync>() {}
 
-    assert_send_sync::<Study>();
+    assert_send_sync::<StudyPlan>();
     assert_send_sync::<StudyError>();
 }
 
 #[test]
 fn study_binds_registered_units_and_infers_plan_facts_without_output() {
     let project = Project::new(STUDY, r#"{"initial":5,"steps":2}"#);
-    let study = Study::load(project.path()).unwrap();
+    let study = StudyPlan::load(project.path()).unwrap();
 
     assert_eq!(
         study.project_root(),
         fs::canonicalize(project.path()).unwrap()
     );
-    assert_eq!(study.output_root(), study.project_root().join("output"));
+    assert_eq!(
+        study.output_root(),
+        study
+            .project_root()
+            .with_extension("work")
+            .join("executions")
+    );
     assert!(!study.output_root().exists());
     assert_eq!(study.persistence_plan().chunk_target().get(), 1_000_000);
     assert_eq!(study.persistence_plan().queue_capacity().get(), 2_000_000);
@@ -331,7 +337,7 @@ fn study_binds_registered_units_and_infers_plan_facts_without_output() {
     );
 
     let plan = study.plan_summary();
-    assert_eq!(plan.workflow_schema(), 1);
+    assert_eq!(plan.workflow_schema(), 2);
     assert_eq!(plan.compute_mode(), super::PlanComputeMode::Auto);
     assert_eq!(plan.threads(), 2);
     assert_eq!(plan.replicate_count(), 1);
@@ -376,7 +382,7 @@ fn study_binds_registered_units_and_infers_plan_facts_without_output() {
 fn omitted_project_state_uses_the_units_standard_provider_and_records_its_identity() {
     let project = Project::new_raw(
         r#"{ "active_phases": [0],
-          "workflow_schema": 1,
+          "workflow_schema": 2,
           "threads": 2,
           "phases": {
             "simulate": {
@@ -387,7 +393,7 @@ fn omitted_project_state_uses_the_units_standard_provider_and_records_its_identi
         r#"{"counter":{"initial":5,"steps":1}}"#,
     );
 
-    let summary = execute(Study::load(project.path()).unwrap()).unwrap();
+    let summary = execute(StudyPlan::load(project.path()).unwrap()).unwrap();
     let task = &summary.replicates()[0].phases()[0].tasks()[0];
     let metadata: serde_json::Value =
         serde_json::from_slice(&fs::read(task.output_directory().join("metadata.json")).unwrap())
@@ -405,7 +411,7 @@ fn omitted_project_state_uses_the_units_standard_provider_and_records_its_identi
 fn omitted_project_state_without_a_unit_provider_fails_before_output() {
     let project = Project::new_raw(
         r#"{ "active_phases": [0],
-          "workflow_schema": 1,
+          "workflow_schema": 2,
           "threads": 2,
           "phases": {
             "simulate": {
@@ -417,7 +423,7 @@ fn omitted_project_state_without_a_unit_provider_fails_before_output() {
     );
 
     assert!(matches!(
-        Study::load(project.path()),
+        StudyPlan::load(project.path()),
         Err(StudyError::MissingStateSchema { phase, execution_unit })
             if phase == "simulate" && execution_unit == "energy"
     ));
@@ -428,7 +434,7 @@ fn omitted_project_state_without_a_unit_provider_fails_before_output() {
 fn one_provider_identity_cannot_resolve_to_different_documents() {
     let project = Project::new_raw(
         r#"{ "active_phases": [0],
-          "workflow_schema": 1,
+          "workflow_schema": 2,
           "threads": 2,
           "compute": {"mode":"isolated"},
           "phases": {
@@ -447,7 +453,7 @@ fn one_provider_identity_cannot_resolve_to_different_documents() {
     );
 
     assert!(matches!(
-        Study::load(project.path()),
+        StudyPlan::load(project.path()),
         Err(StudyError::InvalidStateSchemaProvider { provider, reason })
             if provider == "test.counter-state.v1"
                 && reason.contains("different JSON documents")
@@ -459,7 +465,7 @@ fn one_provider_identity_cannot_resolve_to_different_documents() {
 fn automatic_compute_rejects_units_without_the_thread_count_invariant_contract() {
     let project = Project::new_raw(
         r#"{ "active_phases": [0],
-          "workflow_schema": 1,
+          "workflow_schema": 2,
           "threads": 2,
           "compute": {"mode":"auto"},
           "phases": {"simulate": {"tasks": [
@@ -470,7 +476,7 @@ fn automatic_compute_rejects_units_without_the_thread_count_invariant_contract()
     );
 
     assert!(matches!(
-        Study::load(project.path()),
+        StudyPlan::load(project.path()),
         Err(StudyError::AutoComputeRequiresInvariantUnit { phase, execution_unit })
             if phase == "simulate" && execution_unit == "conflicting-provider"
     ));
@@ -480,7 +486,7 @@ fn automatic_compute_rejects_units_without_the_thread_count_invariant_contract()
 #[test]
 fn runtime_executes_dependencies_and_records_each_inferred_task() {
     let project = Project::new(STUDY, r#"{"initial":5,"steps":2}"#);
-    let summary = execute(Study::load(project.path()).unwrap()).unwrap();
+    let summary = execute(StudyPlan::load(project.path()).unwrap()).unwrap();
 
     assert_eq!(summary.replicates().len(), 1);
     let replicate = &summary.replicates()[0];
@@ -562,7 +568,7 @@ fn one_study_binds_each_execution_unit_task_to_its_selected_named_state() {
     )
     .unwrap();
 
-    let summary = execute(Study::load(project.path()).unwrap()).unwrap();
+    let summary = execute(StudyPlan::load(project.path()).unwrap()).unwrap();
     let tasks = summary.replicates()[0].phases()[0].tasks();
     assert_eq!(tasks.len(), 2);
     for (task, expected) in tasks.iter().zip(["counter", "energy"]) {
@@ -579,21 +585,15 @@ fn one_study_binds_each_execution_unit_task_to_its_selected_named_state() {
 }
 
 #[test]
-fn crate_level_run_requires_a_dashboard_after_config_loading() {
-    use std::io::IsTerminal;
-    if std::io::stdin().is_terminal() && std::io::stderr().is_terminal() {
-        return;
-    }
+fn validation_requires_no_terminal_and_creates_no_outputs() {
     let project = Project::new(
-        r#"{ "active_phases": [0],"phases":{"only":{"tasks":[{"execution_unit":"counter"}]}}}"#,
+        r#"{"phases":{"only":{"tasks":[{"execution_unit":"counter"}]}}}"#,
         r#"{"initial":1,"steps":1}"#,
     );
-    let study = Study::load(project.path()).unwrap();
-    assert_eq!(study.persistence_plan().chunk_target().get(), 64_000_000);
-    assert_eq!(study.persistence_plan().queue_capacity().get(), 64_000_000);
-    let error = scientific_workflow::run(project.path()).unwrap_err();
-    assert!(error.to_string().contains("screen or tmux"));
+    let report = scientific_workflow::check(project.path()).unwrap();
+    assert_eq!(report.tasks, Some(1));
     assert!(!project.path().join("output").exists());
+    assert!(!project.path().with_extension("work").exists());
 }
 
 #[test]
@@ -608,7 +608,7 @@ fn preflight_rejects_invalid_binding_without_output() {
     )
     .unwrap();
     assert!(matches!(
-        Study::load(missing.path()),
+        StudyPlan::load(missing.path()),
         Err(StudyError::UnknownExecutionUnit { execution_unit, .. }) if execution_unit == "absent"
     ));
     assert!(!missing.path().join("output").exists());
@@ -618,7 +618,7 @@ fn preflight_rejects_invalid_binding_without_output() {
         r#"{"initial":"wrong","steps":1}"#,
     );
     assert!(matches!(
-        Study::load(bad_constants.path()),
+        StudyPlan::load(bad_constants.path()),
         Err(StudyError::ExecutionUnitPreflight { execution_unit, .. }) if execution_unit == "counter"
     ));
     assert!(!bad_constants.path().join("output").exists());
@@ -628,7 +628,7 @@ fn preflight_rejects_invalid_binding_without_output() {
         &format!(r#"{{"initial":{},"steps":1}}"#, u64::MAX),
     );
     assert!(matches!(
-        Study::load(rejected_by_unit.path()),
+        StudyPlan::load(rejected_by_unit.path()),
         Err(StudyError::ExecutionUnitPreflight { execution_unit, .. }) if execution_unit == "counter"
     ));
     assert!(!rejected_by_unit.path().join("output").exists());
@@ -646,7 +646,7 @@ fn preflight_rejects_invalid_binding_without_output() {
     )
     .unwrap();
     assert!(matches!(
-        Study::load(bad_state.path()),
+        StudyPlan::load(bad_state.path()),
         Err(StudyError::State { state, path, source: StateError::DuplicateField { field } })
             if state == "broken"
                 && path.ends_with("wf_configs/states/broken.json")
@@ -705,7 +705,7 @@ result = {
     permissions.set_mode(0o755);
     fs::set_permissions(&program, permissions).unwrap();
 
-    let study = Study::load(project.path()).unwrap();
+    let study = StudyPlan::load(project.path()).unwrap();
     let planned_program = study
         .plan_summary()
         .phases()
@@ -723,7 +723,7 @@ result = {
     ));
     fs::write(
         project.path().join("wf_configs/parameters.json"),
-        r#"{"counter":{"initial":2,"steps":1},"plot":{"title":"changed after Study load","dpi":72}}"#,
+        r#"{"counter":{"initial":2,"steps":1},"plot":{"title":"changed after StudyPlan load","dpi":72}}"#,
     )
     .unwrap();
 
@@ -834,7 +834,7 @@ Path(os.environ["WORKFLOW_TASK_OUTPUT"]).joinpath("result.json").write_text(json
         fs::set_permissions(program, fs::Permissions::from_mode(0o755)).unwrap();
     }
 
-    let summary = execute(Study::load(project.path()).unwrap()).unwrap();
+    let summary = execute(StudyPlan::load(project.path()).unwrap()).unwrap();
     let replicate = &summary.replicates()[0];
     assert_eq!(replicate.phases()[0].tasks().len(), 2);
     assert_eq!(replicate.phases()[1].tasks().len(), 2);
@@ -898,7 +898,7 @@ output = Path(os.environ["WORKFLOW_TASK_OUTPUT"])
     .unwrap();
     fs::set_permissions(&script, fs::Permissions::from_mode(0o644)).unwrap();
 
-    let summary = execute(Study::load(project.path()).unwrap()).unwrap();
+    let summary = execute(StudyPlan::load(project.path()).unwrap()).unwrap();
     let task = &summary.replicates()[0].phases()[0].tasks()[0];
     assert_eq!(task.identity(), "analyze/000000/python-analyze.py");
     let TaskRunKind::Program {
@@ -931,17 +931,17 @@ output = Path(os.environ["WORKFLOW_TASK_OUTPUT"])
 fn automatic_labels_omit_shared_parameters_and_preserve_task_identities() {
     let parameters =
         r#"{"temperature":{"$sweep":[10,20]}, "counter":{"initial":{"$sweep":[1,2]}, "steps":3}}"#;
-    let manifest = serde_json::json!({"workflow_schema":1, "threads":2, "compute":{"mode":"auto"}, "phases":{
+    let manifest = serde_json::json!({"workflow_schema":2, "threads":2, "compute":{"mode":"auto"}, "phases":{
         "simulate":{"tasks":[{"execution_unit":"counter"}]},
         "other":{"after":["simulate"], "tasks":[{"execution_unit":"counter"}]}
     }});
     let baseline_project = Project::new_raw(&manifest.to_string(), parameters);
-    let baseline = Study::load(baseline_project.path()).unwrap();
+    let baseline = StudyPlan::load(baseline_project.path()).unwrap();
     let mut automatic = manifest;
     automatic["phases"]["simulate"]["task_names"] =
         serde_json::json!({"mode":"auto", "prefix":"run"});
     let project = Project::new_raw(&automatic.to_string(), parameters);
-    let study = Study::load(project.path()).unwrap();
+    let study = StudyPlan::load(project.path()).unwrap();
     let tasks = study.phases()[0].tasks();
     assert_eq!(
         tasks.iter().map(|task| task.label()).collect::<Vec<_>>(),
@@ -968,12 +968,12 @@ fn automatic_labels_omit_shared_parameters_and_preserve_task_identities() {
 
 #[test]
 fn automatic_labels_distinguish_duplicate_configurations_and_reject_invalid_settings() {
-    let mut manifest = serde_json::json!({"workflow_schema":1,"threads":1,"compute":{"mode":"auto"},"phases":{
+    let mut manifest = serde_json::json!({"workflow_schema":2,"threads":1,"compute":{"mode":"auto"},"phases":{
         "simulate":{"task_names":{"mode":"auto"},"tasks":[{"execution_unit":"counter"}]}
     }});
     let parameters = r#"{"counter":{"initial":{"$sweep":[1,1]},"steps":2}}"#;
     let project = Project::new_raw(&manifest.to_string(), parameters);
-    let study = Study::load(project.path()).unwrap();
+    let study = StudyPlan::load(project.path()).unwrap();
     assert_eq!(
         study.phases()[0]
             .tasks()
@@ -989,7 +989,7 @@ fn automatic_labels_distinguish_duplicate_configurations_and_reject_invalid_sett
     ] {
         manifest["phases"]["simulate"]["task_names"] = setting;
         let project = Project::new_raw(&manifest.to_string(), parameters);
-        assert!(Study::load(project.path()).is_err());
+        assert!(StudyPlan::load(project.path()).is_err());
         assert!(!project.path().join("output").exists());
     }
 }

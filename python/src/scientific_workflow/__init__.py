@@ -19,6 +19,8 @@ from .reader import (
 )
 
 __all__ = [
+    "RunClient", "ProtocolError", "TaskContext", "TaskContextError",
+    "ArtifactSet", "ArtifactRef", "Artifact", "RunArchive", "MaterializationLease", "open_run",
     "Decoder",
     "DecoderError",
     "FORMAT_NAME",
@@ -36,4 +38,8 @@ __all__ = [
     "open_completed_recording",
 ]
 
-__version__ = "0.6.1"
+__version__ = "0.7.0"
+
+from .client import RunClient, ProtocolError
+from .context import TaskContext, TaskContextError
+from .artifacts import ArtifactSet, ArtifactRef, Artifact, RunArchive, MaterializationLease, open_run

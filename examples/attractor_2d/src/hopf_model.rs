@@ -23,7 +23,7 @@ pub(crate) struct HopfModel {
 // expanded `parameters.json["attractor"]` object to these Rust field names.
 // Do not remove `Deserialize`; without it, this type cannot be the model's
 // `ExecutionUnit::Constants`. `deny_unknown_fields` also makes stale or
-// misspelled parameter keys fail during Study preflight.
+// misspelled parameter keys fail during StudyPlan preflight.
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 pub(crate) struct AttractorConstants {
@@ -55,7 +55,7 @@ impl ExecutionUnit for HopfModel {
 
     /// Validates this model's task and declares what Workflow must record.
     ///
-    /// `Study::load` calls `preflight` with decoded constants and the selected
+    /// `StudyPlan::load` calls `preflight` with decoded constants and the selected
     /// state schema before Runtime creates output or starts the model. This
     /// model checks finite coefficients and a positive finite timestep; the
     /// observation builders validate stream names, field selections, and

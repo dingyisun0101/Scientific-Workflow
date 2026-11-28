@@ -1,35 +1,49 @@
-# Output layout
+# Run layout
 
-Each invocation creates `output/execution-YYYYMMDDTHHMMSS.nnnnnnnnnZ/`
-under the project root. A collision adds a numeric suffix. This directory holds
-`log.txt`, captured configuration and lifecycle data, and replicate directories.
-Task ordinals are stable planned identities, not a counter of completion order.
+Operational IDs are UTC nanosecond timestamps, for example
+`20261128T174205.123456789Z`; `-0001` is added only on collision. IDs do not seed
+science. Each run manifest maps stable logical keys to content-addressed objects.
 
 ```text
-output/
-└── execution-.../
-    ├── log.txt
-    └── replicate-000000/
-        ├── task-000000/           single-member recording plus verified input snapshots
-        ├── task-000001/
-        │   └── members/          multi-member recording directories
-        └── task-000002/
-            └── artifacts/        external task's domain outputs
+destination/
+├── objects/<sha256>             immutable data, shared between runs
+├── <UTC-run-id>/
+│   ├── reservation.json
+│   ├── manifest.json           authoritative inventory, roles, removed keys
+│   ├── records/                status, ordered events, task/member evidence
+│   ├── records/seal-preservation.json  committed before seal removal
+│   ├── records/seal-deletions.json     recoverable seal progress
+│   └── seal.json               final retention receipt
+├── registry/<UTC-run-id>.json   rebuildable derived index
+├── pins/                       publication ownership
+└── writers/                    publisher health records
 ```
 
-Every completed source task root saves `workflow-config.json`, `workflow-dependencies.json`,
-and `workflow-inputs.json`. Program metadata and completed task receipts retain
-the snapshot checksum references. See the [input/receipt contract](../../protocol/task-inputs-v1.md).
+Manifest artifact keys preserve this logical tree (materialize a selected subtree
+to obtain ordinary files):
 
-This is a schematic, not a complete manifest. A task's kind determines its
-contents. Raw recording metadata and chunks are owned by Workflow and should
-be opened through verified readers. Program tasks own their domain artifacts;
-the standard converter publishes manifests for its member datasets and batch.
+```text
+inputs/                         exact authored input hierarchy
+reproduction/
+  effective-inputs/             captured execution bindings
+  software/                     runner, declared helpers
+  libraries/                    captured linked libraries
+  python/                       resolved interpreter and import environment
+  external-inputs/<name>/        streamed/captured named data
+  environment/                  numerical values and capture metadata
+executions/study/<UTC>/raw/
+  replicate-000000/task-000000/  bookkeeping, members or program artifacts
+  processed/                    converted data (logical subtree)
+reuse/<source-run>/             retained reused closure when applicable
+```
 
-Inside a pipeline, acquire paths through Rust or Python dependency selectors.
-Outside a pipeline, select the actual completed execution before inspecting a
-member. Do not infer completion from the presence of a directory.
+Campaign inventories bind member runs under `executions/<member>/<member-run>/`;
+member authoritative runs also remain individually inspectable. Each study retains
+its own complete graph and budget. Local workspaces additionally contain launch
+specification, socket, engine lock, engine.log, and bounded working views. Verified
+`.wf-object` pointers can replace evicted data; they are not raw scientific files.
+Never edit them or infer destination paths from them. Read through artifact APIs.
 
-See [Persistence](../../rust/src/persistence/api.md) for exact layout,
-[NPY v3](../../protocol/npy-v3.md) for conversion manifests, and
-[running and monitoring](../guide/10-running-and-monitoring.md) for logs and cleanup.
+Task `workflow-result.json` uses result v3, input snapshots use inputs v1, member
+recordings use recording v8 (readers also support v7), and NPY uses v3. Explicit
+artifact roles govern sealing; directory names alone do not establish retention.

@@ -14,7 +14,10 @@ pub(crate) struct ResolvedProgramTask {
     inner: Arc<ResolvedProgramTaskInner>,
 }
 
+#[derive(Clone)]
 struct ResolvedProgramTaskInner {
+    environment: std::collections::BTreeMap<OsString, OsString>,
+    capture_key: Option<String>,
     program: PathBuf,
     args: Box<[OsString]>,
     timeout: Option<Duration>,
@@ -45,6 +48,8 @@ impl ResolvedProgramTask {
         let subject = file_subject(&program, "program");
         Self {
             inner: Arc::new(ResolvedProgramTaskInner {
+                environment: Default::default(),
+                capture_key: None,
                 program,
                 args: args
                     .into_vec()
@@ -72,6 +77,8 @@ impl ResolvedProgramTask {
         let subject = file_subject(&script, "python");
         Self {
             inner: Arc::new(ResolvedProgramTaskInner {
+                environment: Default::default(),
+                capture_key: None,
                 program,
                 args,
                 timeout,
@@ -94,6 +101,8 @@ impl ResolvedProgramTask {
     ) -> Self {
         Self {
             inner: Arc::new(ResolvedProgramTaskInner {
+                environment: Default::default(),
+                capture_key: Some("standard-npy".into()),
                 program,
                 args: [
                     OsString::from("-m"),
@@ -121,6 +130,34 @@ impl ResolvedProgramTask {
         }
     }
 
+    pub(crate) fn with_python_snapshot(
+        mut self,
+        snapshot: &super::runtime::PythonSnapshot,
+    ) -> std::io::Result<Self> {
+        let inner = Arc::make_mut(&mut self.inner);
+        inner.program = snapshot.executable.clone();
+        inner.environment = snapshot.environment()?;
+        let mut args = vec!["-S".into()];
+        args.extend(inner.args.iter().cloned());
+        inner.args = args.into_boxed_slice();
+        Ok(self)
+    }
+    pub(crate) fn with_environment(
+        mut self,
+        environment: std::collections::BTreeMap<OsString, OsString>,
+        key: Option<String>,
+    ) -> Self {
+        let inner = Arc::make_mut(&mut self.inner);
+        inner.environment = environment;
+        inner.capture_key = key;
+        self
+    }
+    pub(crate) fn environment(&self) -> &std::collections::BTreeMap<OsString, OsString> {
+        &self.inner.environment
+    }
+    pub(crate) fn capture_key(&self) -> Option<&str> {
+        self.inner.capture_key.as_deref()
+    }
     pub(crate) fn program(&self) -> &Path {
         &self.inner.program
     }

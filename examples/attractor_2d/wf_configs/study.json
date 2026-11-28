@@ -1,11 +1,5 @@
 {
-  "active_phases": [
-    0,
-    1,
-    2
-  ],
-  "workflow_schema": 1,
-  "threads": 4,
+  "workflow_schema": 2,
   "paths": {
     "states": {
       "attractor": "wf_configs/states/attractor.json"
@@ -45,8 +39,5 @@
         }
       ]
     }
-  },
-  "compute": {
-    "mode": "isolated"
   }
 }

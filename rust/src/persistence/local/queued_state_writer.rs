@@ -489,7 +489,12 @@ impl BufferedChunkState {
             path: final_path.clone(),
             source,
         })?;
-        sync_directory(directory, "synchronize sealed chunk filename")
+        sync_directory(directory, "synchronize sealed chunk filename")?;
+        crate::workspace::commit_chunk(&final_path).map_err(|source| PersistenceError::Io {
+            operation: "commit recording chunk at destination",
+            path: final_path,
+            source,
+        })
     }
 }
 

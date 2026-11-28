@@ -15,8 +15,8 @@ name = "attractor-2d"
 path = "src/main.rs"
 
 [dependencies]
-scientific-workflow = "0.16.1"
-serde = { version = "1", features = ["derive"] }
+scientific-workflow = {path="../../rust",version="0.17.0"}
+serde = { version = "1.0.229", features = ["derive"] }
 
 [dev-dependencies]
-serde_json = "1"
+serde_json = "1.0.154"

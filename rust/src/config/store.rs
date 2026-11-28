@@ -23,6 +23,7 @@ struct ConfigInner {
     config_root: PathBuf,
     study_path: PathBuf,
     study: Value,
+    runtime: super::RuntimeSettings,
     documents: BTreeMap<PathBuf, ConfigDocument>,
 }
 
@@ -101,15 +102,54 @@ impl Config {
             );
         }
 
+        let (runtime_path, runtime_value) = documents
+            .get(Path::new("runtime.json"))
+            .map(|d| (d.path.as_path(), &d.value))
+            .ok_or_else(|| {
+                ConfigError::invalid(
+                    &config_root.join("runtime.json"),
+                    "/",
+                    "required runtime.json is missing",
+                )
+            })?;
+        let runtime =
+            super::RuntimeSettings::parse(runtime_path, runtime_value.clone(), &project_root)?;
+
         Ok(Self {
             inner: Arc::new(ConfigInner {
                 project_root,
                 config_root,
                 study_path,
                 study,
+                runtime,
                 documents,
             }),
         })
+    }
+
+    pub(crate) fn verify_capture(&self, captured: &Path) -> Result<(), ConfigError> {
+        let study = captured.join("wf_configs/study.json");
+        if read_json(&study)? != self.inner.study {
+            return Err(ConfigError::invalid(
+                &study,
+                "/",
+                "study changed while inputs were captured",
+            ));
+        }
+        for (relative, document) in &self.inner.documents {
+            let path = captured.join("wf_configs").join(relative);
+            if read_json(&path)? != document.value {
+                return Err(ConfigError::invalid(
+                    &path,
+                    "/",
+                    "configuration changed while inputs were captured",
+                ));
+            }
+        }
+        Ok(())
+    }
+    pub(crate) fn runtime(&self) -> &super::RuntimeSettings {
+        &self.inner.runtime
     }
 
     pub(crate) fn project_root(&self) -> &Path {

@@ -1,13 +1,26 @@
-# Linux setup and operation
+# Development setup
 
-Setup and operation now have dedicated chapters in the numbered guide:
+Use Linux, Rust 1.97+, and Python 3.14+. From the repository root:
 
-- [Installation and environment checks](guide/2-installation.md).
-- [First runnable study](guide/3-first-study.md).
-- [Complete `study.json` settings](guide/4-project-configuration.md).
-- [Python analysis and NumPy conversion](guide/9-python-analysis-and-visualization.md).
-- [Running, dashboard controls, disk protection, and cleanup](guide/10-running-and-monitoring.md).
-- [Troubleshooting](troubleshooting.md).
+```sh
+python3.14 -m venv /tmp/workflow-env
+/tmp/workflow-env/bin/python -m pip install maturin build numpy threadpoolctl
+cargo build --workspace --locked
+VIRTUAL_ENV=/tmp/workflow-env /tmp/workflow-env/bin/maturin develop --manifest-path python/native/Cargo.toml --locked
+```
 
-Start with installation and follow each chapter's **Next** link, or use the
-[documentation index](README.md) to choose a topic.
+If a Conda environment is active, remove CONDA_PREFIX from the maturin command's
+environment so it targets the intended venv. Re-run maturin develop after changing
+native code; cargo build alone does not refresh the copied Python extension.
+Put the venv's bin directory on PATH for system-managed Python task resolution.
+Run [the qualification commands](tests.md). The public Cargo release order is macros/protocol, client, core, then
+controller/dashboard. Path dependencies have version constraints for packaging.
+The native Python bridge and examples use `publish = false`.
+
+After qualification, use `cargo publish --workspace --dry-run --locked` to verify
+all public packages, then `cargo publish --workspace --locked` for an authorized
+release. Cargo stages workspace dependencies together and uploads in dependency
+order. An uncommitted release requires an explicit `--allow-dirty`; inspect package
+contents before using it. Publishing the Python companion to PyPI is a separate
+release action. The latest qualified dependencies are recorded in
+[upstream.md](../upstream.md).

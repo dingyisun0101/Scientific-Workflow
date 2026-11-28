@@ -1,4 +1,69 @@
-# Upstream dependency review
+# November 2026 dependency refresh
+
+Reviewed 2026-11-28 against the [crates.io API](https://crates.io/api/v1/crates/reqwest),
+[PyPI API](https://pypi.org/pypi/maturin/json), and official upstream release notes.
+Every direct third-party requirement now starts at the latest stable release
+observed below. Physics in Parallel publishes prereleases only; its latest
+4.1.1-alpha integration fixture remains exact. libc uses stable 0.2.191 rather
+than opting into the separate 1.0 alpha. Cargo.lock records the complete refreshed
+transitive resolution permitted by upstream requirements and Rust 1.97.
+
+| Direct dependency / validation tool | Latest qualified release |
+| --- | --- |
+| [reqwest](https://crates.io/crates/reqwest) | 0.13.5 |
+| [erased-serde](https://crates.io/crates/erased-serde) | 0.4.11 |
+| [fs4](https://crates.io/crates/fs4) | 1.1.0 |
+| [inventory](https://crates.io/crates/inventory) | 0.3.25 |
+| [libc](https://crates.io/crates/libc) | 0.2.191 |
+| [rayon](https://crates.io/crates/rayon) | 1.12.0 |
+| [serde](https://crates.io/crates/serde) | 1.0.229 |
+| [serde_json](https://crates.io/crates/serde_json) | 1.0.154 |
+| [sha2](https://crates.io/crates/sha2) | 0.11.2 |
+| [thiserror](https://crates.io/crates/thiserror) | 2.0.21 |
+| [time](https://crates.io/crates/time) | 0.3.55 |
+| [physics_in_parallel](https://crates.io/crates/physics_in_parallel) | 4.1.1-alpha |
+| [proc-macro2](https://crates.io/crates/proc-macro2) | 1.0.107 |
+| [quote](https://crates.io/crates/quote) | 1.0.47 |
+| [syn](https://crates.io/crates/syn) | 3.0.10 |
+| [crossterm](https://crates.io/crates/crossterm) | 0.29.0 |
+| [pyo3](https://crates.io/crates/pyo3) | 0.30.1 |
+| [maturin](https://pypi.org/project/maturin/) (Python) | 1.16.0 |
+| [numpy](https://pypi.org/project/numpy/) (Python) | 2.5.5 |
+| [threadpoolctl](https://pypi.org/project/threadpoolctl/) (Python) | 3.8.0 |
+| [build](https://pypi.org/project/build/) (Python) | 1.6.1 |
+| [pip](https://pypi.org/project/pip/) (Python) | 26.3 |
+
+Reqwest moves from 0.12 to 0.13.5. Enable blocking, JSON, form, query and rustls
+explicitly: [0.13 renamed the TLS feature and split form/query into features](https://github.com/seanmonstar/reqwest/blob/v0.13.5/CHANGELOG.md).
+TLS now uses its supported aws-lc provider and platform certificate verifier;
+custom-CA TLS and Drive OAuth/query/resumable transport are exercised by local
+provider emulators. The core has no terminal UI dependency.
+
+The macro crate advances to 0.2.2 with [Syn 3](https://docs.rs/syn/3.0.10/syn/),
+proc-macro2 1.0.107 and Quote 1.0.47. Linked execution-unit registration keeps its
+public syntax and semantics. The native Python bridge uses
+[PyO3 0.30.1](https://github.com/PyO3/pyo3/releases/tag/v0.30.1) with the Python
+3.14 stable ABI; the public bridge API is unchanged. Python's build requirement
+starts at Maturin 1.16.0, and its optional NPY dependencies start at NumPy 2.5.5
+and threadpoolctl 3.8.0. Examples install the coordinated local companion.
+
+CI actions are refreshed to official [checkout v7.0.1](https://github.com/actions/checkout/releases/tag/v7.0.1)
+and [setup-python v7.1.0](https://github.com/actions/setup-python/releases/tag/v7.1.0).
+The supported Rust minimum remains 1.97; the pinned CI qualification uses it.
+
+Release versions are core 0.17.0, macros 0.2.2, and first public releases 0.1.0
+of protocol/client/controller/dashboard. The native bridge is private to Python
+packaging (`publish = false`); the source companion stays coordinated at 0.7.0.
+The six public Rust crates were published and their downloaded checksums verified
+on crates.io on 2026-11-28; Python was not published to PyPI. See
+[qualification](docs/upgrade-validation.md) for the recorded tests and provider
+limits. No third-party source forks or resolution overrides are used.
+
+The following September review is historical evidence. Its old dependency
+versions, restrictions and publication notes are superseded by this refresh,
+current AGENTS.md, architecture and migration guidance.
+
+# September 2026 upstream dependency review
 
 Reviewed 2026-09-12 against the manifests, lockfile, upstream documentation,
 and the crates.io/PyPI registry APIs. Versions below are the latest published

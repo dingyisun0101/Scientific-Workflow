@@ -414,6 +414,7 @@ impl TaskExecutionHost for RuntimeTaskHost {
         let mut command = Command::new(program.executable());
         command
             .args(program.args())
+            .envs(program.environment())
             .current_dir(persistence.artifacts_directory())
             .env("WORKFLOW_CONFIG_PATH", persistence.config_path())
             .env(

@@ -4,13 +4,13 @@ use std::ffi::OsString;
 use std::path::{Component, Path, PathBuf};
 use std::time::Duration;
 
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 
 use super::error::ConfigError;
 use super::program::{ResolvedProgramTask, resolve_interpreter};
 use super::store::ensure_utf8;
 
-#[derive(Clone, Debug, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
 pub(crate) struct PythonTaskDeclaration {
     script: PathBuf,
@@ -19,10 +19,14 @@ pub(crate) struct PythonTaskDeclaration {
     args: Vec<String>,
 }
 
-#[derive(Clone, Debug, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Deserialize, Serialize)]
 #[serde(tag = "manager", rename_all = "snake_case", deny_unknown_fields)]
 enum PythonEnvironment {
     System {
+        #[serde(default)]
+        search_paths: Vec<PathBuf>,
+        #[serde(default)]
+        home: Option<PathBuf>,
         #[serde(default)]
         executable: Option<PathBuf>,
     },
@@ -58,13 +62,41 @@ pub(crate) fn resolve(
     timeout: Option<Duration>,
     threads: usize,
 ) -> Result<ResolvedProgramTask, ConfigError> {
+    let capture_key = crate::artifact::digest_bytes(
+        &serde_json::to_vec(&declaration).expect("serializable declaration"),
+    );
+    let mut environment = std::collections::BTreeMap::new();
     let script = resolve_script(project_root, &declaration.script)?;
     let (program, manager, mut args) = match declaration.environment {
-        PythonEnvironment::System { executable } => (
-            resolve_manager(project_root, executable.as_deref(), "python3")?,
-            "system",
-            Vec::<OsString>::new(),
-        ),
+        PythonEnvironment::System {
+            executable,
+            search_paths,
+            home,
+        } => {
+            let mut args = Vec::new();
+            if !search_paths.is_empty() {
+                for path in &search_paths {
+                    resolve_directory(project_root, path, "captured Python search path")?;
+                }
+                environment.insert(
+                    "PYTHONPATH".into(),
+                    std::env::join_paths(&search_paths).map_err(|e| {
+                        ConfigError::invalid(&script, "/environment/search_paths", e.to_string())
+                    })?,
+                );
+                environment.insert("PYTHONNOUSERSITE".into(), "1".into());
+                environment.insert("PYTHONDONTWRITEBYTECODE".into(), "1".into());
+                args.push("-S".into());
+            }
+            if let Some(home) = home {
+                environment.insert("PYTHONHOME".into(), home.into_os_string());
+            }
+            (
+                resolve_manager(project_root, executable.as_deref(), "python3")?,
+                "system",
+                args,
+            )
+        }
         PythonEnvironment::Venv { path } => {
             let environment = resolve_directory(project_root, &path, "virtual environment")?;
             #[cfg(unix)]
@@ -136,7 +168,8 @@ pub(crate) fn resolve(
         script,
         manager.into(),
         threads,
-    ))
+    )
+    .with_environment(environment, Some(capture_key)))
 }
 
 fn resolve_manager(
@@ -218,4 +251,12 @@ fn validate_name(path: &Path, name: &str, kind: &str) -> Result<(), ConfigError>
         });
     }
     Ok(())
+}
+
+pub(crate) fn capture_key(value: serde_json::Value) -> Result<String, ConfigError> {
+    let declaration: PythonTaskDeclaration = serde_json::from_value(value)
+        .map_err(|e| ConfigError::invalid(Path::new("study.json"), "/python", e.to_string()))?;
+    Ok(crate::artifact::digest_bytes(
+        &serde_json::to_vec(&declaration).expect("serializable declaration"),
+    ))
 }

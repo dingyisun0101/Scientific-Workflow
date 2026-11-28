@@ -12,19 +12,17 @@ use crate::runtime::{
     execute_with_observer,
 };
 use crate::state::{StateTime, SystemState, SystemStateSchema};
-use crate::study::Study;
+use crate::study::StudyPlan;
 use crate::task::{ExecutionUnit, InitializationContext, MemberCompletion, MemberView, UnitResult};
 
 use super::execution::task_exceeded_timeout;
 
 static TEMP_SEQUENCE: AtomicU64 = AtomicU64::new(0);
 
-// Exercise Runtime and durable UI logging without taking over the test runner's
+// Exercise Runtime and durable lifecycle facts without taking over the test runner's
 // terminal. This observer constructor exists only in test builds.
-pub(crate) fn execute(study: Study) -> Result<super::RunSummary, RuntimeError> {
-    execute_with_observer(study, || {
-        crate::ui::UiSession::testing().map_err(|error| Box::new(error) as _)
-    })
+pub(crate) fn execute(study: StudyPlan) -> Result<super::RunSummary, RuntimeError> {
+    crate::composition::execute_options(study, false)
 }
 
 #[test]
@@ -56,7 +54,7 @@ fn disk_pause_before_admission_can_be_cancelled() {
         serde_json::json!({}),
     );
     let started = Arc::new(AtomicUsize::new(0));
-    let error = execute_with_observer(Study::load(project.path()).unwrap(), || {
+    let error = execute_with_observer(StudyPlan::load(project.path()).unwrap(), || {
         Ok(Observer {
             control: super::RunControl::default(),
             started: started.clone(),
@@ -65,94 +63,6 @@ fn disk_pause_before_admission_can_be_cancelled() {
     .unwrap_err();
     assert!(matches!(error, RuntimeError::ExecutionCancelled));
     assert_eq!(started.load(Ordering::Relaxed), 0);
-}
-
-#[cfg(unix)]
-#[test]
-fn cleaning_run_replaces_previous_output_after_preflight() {
-    let project = Project::new(
-        serde_json::json!({"phases":{"run":{"tasks":[{"program":"/bin/true"}]}}}),
-        serde_json::json!({}),
-    );
-    let first = execute(Study::load(project.path()).unwrap()).unwrap();
-    let config = fs::read(project.path().join("wf_configs/study.json")).unwrap();
-    fs::create_dir_all(project.path().join("output/arbitrary/nested")).unwrap();
-    fs::write(project.path().join("output/arbitrary/nested/data"), "old").unwrap();
-    let second = super::execute_with_observer_options(
-        Study::load(project.path()).unwrap(),
-        || crate::ui::UiSession::testing().map_err(|error| Box::new(error) as _),
-        true,
-    )
-    .unwrap();
-    assert!(!first.output_directory().exists());
-    assert!(!project.path().join("output/arbitrary").exists());
-    assert!(second.output_directory().is_dir());
-    assert_eq!(
-        fs::read_dir(project.path().join("output")).unwrap().count(),
-        1
-    );
-    assert_eq!(
-        fs::read(project.path().join("wf_configs/study.json")).unwrap(),
-        config
-    );
-}
-
-#[test]
-#[cfg(unix)]
-fn dashboard_startup_failure_preserves_existing_output_before_clean() {
-    let project = Project::new(
-        serde_json::json!({"phases":{"run":{"tasks":[{"program":"/bin/true"}]}}}),
-        serde_json::json!({}),
-    );
-    fs::create_dir(project.path().join("output")).unwrap();
-    let keep = project.path().join("output/keep");
-    fs::write(&keep, b"previous result").unwrap();
-    let result = super::execute_with_observer_options::<FailingObserver, _>(
-        Study::load(project.path()).unwrap(),
-        || Err(std::io::Error::other("dashboard already owned").into()),
-        true,
-    );
-    assert!(matches!(result, Err(RuntimeError::Presentation { .. })));
-    assert_eq!(fs::read(&keep).unwrap(), b"previous result");
-    assert_eq!(
-        fs::read_dir(project.path().join("output")).unwrap().count(),
-        1
-    );
-}
-
-#[test]
-#[cfg(unix)]
-fn output_creation_failure_aborts_started_observer_without_waiting_for_exit() {
-    use std::sync::{Arc, atomic::AtomicBool};
-    struct Observer(Arc<AtomicBool>);
-    impl RuntimeObserver for Observer {
-        fn publish(&self, _: RuntimeEvent<'_>) -> Result<(), PresentationFailure> {
-            Ok(())
-        }
-        fn cancellation_requested(&self) -> Result<bool, PresentationFailure> {
-            Ok(false)
-        }
-        fn finish(&self) -> Result<(), PresentationFailure> {
-            panic!("startup failure must not wait for normal finish")
-        }
-        fn abort_startup(&self) -> Result<(), PresentationFailure> {
-            self.0.store(true, Ordering::Release);
-            Ok(())
-        }
-    }
-    let project = Project::new(
-        serde_json::json!({"phases":{"run":{"tasks":[{"program":"/bin/true"}]}}}),
-        serde_json::json!({}),
-    );
-    let aborted = Arc::new(AtomicBool::new(false));
-    let result = execute_with_observer(Study::load(project.path()).unwrap(), || {
-        // The lease owns the old directory; replace its pathname to force creation failure.
-        fs::remove_dir(project.path().join("output")).unwrap();
-        fs::write(project.path().join("output"), b"blocked").unwrap();
-        Ok(Observer(aborted.clone()))
-    });
-    assert!(matches!(result, Err(RuntimeError::OutputScope { .. })));
-    assert!(aborted.load(Ordering::Acquire));
 }
 
 #[test]
@@ -165,7 +75,7 @@ fn coordinated_npy_handoff_respects_phase_limits_and_worker_modes() {
         study["phases"]["$npy"] =
             serde_json::json!({"after":["run"], "threads":threads, "mode":mode});
         let project = Project::new(study, serde_json::json!({"runtime-ensemble":{}}));
-        let summary = execute(Study::load(project.path()).unwrap()).unwrap();
+        let summary = execute(StudyPlan::load(project.path()).unwrap()).unwrap();
         let task = &summary.replicates()[0].phases()[1].tasks()[0];
         let metadata: serde_json::Value = serde_json::from_slice(
             &fs::read(task.output_directory().join("program.json")).unwrap(),
@@ -202,7 +112,7 @@ fn npy_reuse_requires_current_v3_members_and_verified_array_bytes() {
     study["phases"]["consume"] =
         serde_json::json!({"after":["$npy"],"tasks":[{"program":"/bin/true"}]});
     let project = Project::new(study, serde_json::json!({"runtime-ensemble":{}}));
-    let first = execute(Study::load(project.path()).unwrap()).unwrap();
+    let first = execute(StudyPlan::load(project.path()).unwrap()).unwrap();
     let TaskRunKind::Npy {
         processed_directory,
         ..
@@ -211,7 +121,7 @@ fn npy_reuse_requires_current_v3_members_and_verified_array_bytes() {
         panic!("expected NPY result")
     };
     select_phases(&project, &[2], Some(first.output_directory()));
-    let reused = execute(Study::load(project.path()).unwrap()).unwrap();
+    let reused = execute(StudyPlan::load(project.path()).unwrap()).unwrap();
     assert!(reused.replicates()[0].phases()[1].was_reused());
     let batch_path = processed_directory.join("manifest.json");
     let batch_bytes = fs::read(&batch_path).unwrap();
@@ -219,7 +129,7 @@ fn npy_reuse_requires_current_v3_members_and_verified_array_bytes() {
     batch["format"] = "scientific-workflow-npy-batch.v2".into();
     fs::write(&batch_path, serde_json::to_vec(&batch).unwrap()).unwrap();
     assert!(matches!(
-        execute(Study::load(project.path()).unwrap()),
+        execute(StudyPlan::load(project.path()).unwrap()),
         Err(RuntimeError::Reuse { .. })
     ));
     fs::write(&batch_path, &batch_bytes).unwrap();
@@ -237,7 +147,7 @@ fn npy_reuse_requires_current_v3_members_and_verified_array_bytes() {
     batch["members"][0]["manifest_checksum"] = format!("sha256:{checksum}").into();
     fs::write(&batch_path, serde_json::to_vec(&batch).unwrap()).unwrap();
     assert!(matches!(
-        execute(Study::load(project.path()).unwrap()),
+        execute(StudyPlan::load(project.path()).unwrap()),
         Err(RuntimeError::Reuse { .. })
     ));
     fs::write(&member_path, &member_bytes).unwrap();
@@ -249,11 +159,13 @@ fn npy_reuse_requires_current_v3_members_and_verified_array_bytes() {
         .join(member["arrays"][0]["path"].as_str().unwrap());
     fs::write(array, b"corrupted NPY array").unwrap();
     assert!(matches!(
-        execute(Study::load(project.path()).unwrap()),
+        execute(StudyPlan::load(project.path()).unwrap()),
         Err(RuntimeError::Reuse { .. })
     ));
     assert_eq!(
-        fs::read_dir(project.path().join("output")).unwrap().count(),
+        fs::read_dir(project.path().with_extension("work").join("executions"))
+            .unwrap()
+            .count(),
         2
     );
 }
@@ -266,7 +178,7 @@ impl Project {
             .as_object_mut()
             .expect("runtime test study is an object")
             .entry("workflow_schema")
-            .or_insert(1.into());
+            .or_insert(2.into());
         study
             .as_object_mut()
             .expect("runtime test study is an object")
@@ -289,7 +201,7 @@ impl Project {
             std::process::id()
         ));
         fs::create_dir_all(root.join("wf_configs/states")).unwrap();
-        fs::write(
+        crate::test_support::write_fixture(
             root.join("wf_configs/study.json"),
             serde_json::to_vec_pretty(&study).unwrap(),
         )
@@ -312,7 +224,7 @@ impl Project {
     }
 
     fn execution_directory(&self) -> PathBuf {
-        let mut entries = fs::read_dir(self.path().join("output"))
+        let mut entries = fs::read_dir(self.path().with_extension("work").join("executions"))
             .unwrap()
             .map(|entry| entry.unwrap().path())
             .collect::<Vec<_>>();
@@ -611,8 +523,10 @@ fn presentation_failures_return_through_the_runtime_error_boundary() {
         serde_json::json!({"runtime-thread-pool": {"expected_threads": 2}}),
     );
 
-    let error = execute_with_observer(Study::load(project.path()).unwrap(), || Ok(FailingObserver))
-        .unwrap_err();
+    let error = execute_with_observer(StudyPlan::load(project.path()).unwrap(), || {
+        Ok(FailingObserver)
+    })
+    .unwrap_err();
     assert!(matches!(
         error,
         RuntimeError::Presentation { source }
@@ -626,7 +540,7 @@ fn an_ensemble_task_persists_and_summarizes_each_member_independently() {
     study["seed"] = 42.into();
     let project = Project::new(study, serde_json::json!({"runtime-ensemble": {}}));
 
-    let summary = execute(Study::load(project.path()).unwrap()).unwrap();
+    let summary = execute(StudyPlan::load(project.path()).unwrap()).unwrap();
     let task = &summary.replicates()[0].phases()[0].tasks()[0];
     let TaskRunKind::ExecutionUnit { members, .. } = task.kind() else {
         panic!("expected execution-unit summary");
@@ -690,7 +604,7 @@ fn execution_units_run_inside_the_required_study_pool() {
         serde_json::json!({"runtime-thread-pool": {"expected_threads": 3}}),
     );
 
-    let summary = execute(Study::load(project.path()).unwrap()).unwrap();
+    let summary = execute(StudyPlan::load(project.path()).unwrap()).unwrap();
     let TaskRunKind::ExecutionUnit { members, .. } =
         summary.replicates()[0].phases()[0].tasks()[0].kind()
     else {
@@ -708,11 +622,6 @@ fn execution_units_run_inside_the_required_study_pool() {
         metadata["terminal_metadata"]["compute"]["allocations"][0]["threads"],
         3
     );
-    {
-        let live_log = fs::read_to_string(summary.output_directory().join("log.txt")).unwrap();
-        assert!(live_log.contains("workflow: started"));
-        assert!(live_log.contains("workflow: completed"));
-    }
 }
 
 #[test]
@@ -726,7 +635,7 @@ fn isolated_execution_units_use_their_fixed_task_pool() {
         serde_json::json!({"runtime-thread-pool": {"expected_threads": 2}}),
     );
 
-    execute(Study::load(project.path()).unwrap()).unwrap();
+    execute(StudyPlan::load(project.path()).unwrap()).unwrap();
 }
 
 #[cfg(unix)]
@@ -748,7 +657,7 @@ fn a_seeded_program_receives_only_its_derived_seed_and_persists_the_request() {
         "#!/bin/sh\nprintf '%s' \"$WORKFLOW_TASK_SEED\" > \"$WORKFLOW_TASK_OUTPUT/seed\"\nprintf '%s' \"$WORKFLOW_THREADS\" > \"$WORKFLOW_TASK_OUTPUT/threads\"\nprintf '%s' \"$RAYON_NUM_THREADS\" > \"$WORKFLOW_TASK_OUTPUT/rayon-threads\"\n",
     );
 
-    let summary = execute(Study::load(project.path()).unwrap()).unwrap();
+    let summary = execute(StudyPlan::load(project.path()).unwrap()).unwrap();
     let output = summary.replicates()[0].phases()[0].tasks()[0].output_directory();
     let delivered = fs::read_to_string(output.join("artifacts/seed")).unwrap();
     let workflow_threads = fs::read_to_string(output.join("artifacts/threads")).unwrap();
@@ -791,7 +700,7 @@ fn inactive_execution_units_remain_planned_but_are_not_run() {
         declaration,
         serde_json::json!({"runtime-slow": {"sleep_ms": 0}}),
     );
-    let study = Study::load(project.path()).unwrap();
+    let study = StudyPlan::load(project.path()).unwrap();
     let planned = study
         .plan_summary()
         .phases()
@@ -820,7 +729,7 @@ fn a_panicking_unit_is_reported_and_its_active_recording_is_failed() {
         serde_json::json!({"runtime-panic-after-begin": {}}),
     );
 
-    let error = execute(Study::load(project.path()).unwrap()).unwrap_err();
+    let error = execute(StudyPlan::load(project.path()).unwrap()).unwrap_err();
     assert!(has_task_panic(&error));
 
     let metadata: serde_json::Value = serde_json::from_slice(
@@ -841,6 +750,25 @@ fn a_panicking_unit_is_reported_and_its_active_recording_is_failed() {
     );
 }
 
+fn assert_timeout_has_no_successful_task_commit(project: &Project) {
+    let directory = project
+        .execution_directory()
+        .join("replicate-000000/task-000000");
+    assert!(
+        !directory.join("workflow-result.json").exists(),
+        "a timed-out task published a success receipt"
+    );
+    match fs::read(directory.join("metadata.json")) {
+        Ok(bytes) => {
+            let metadata: serde_json::Value = serde_json::from_slice(&bytes).unwrap();
+            assert_eq!(metadata["status"]["state"], "failed");
+        }
+        // Admission time belongs to the deadline. A heavily delayed worker may
+        // observe cancellation before it has initialized a recording at all.
+        Err(error) => assert_eq!(error.kind(), std::io::ErrorKind::NotFound),
+    }
+}
+
 #[test]
 fn a_task_finishing_after_its_deadline_is_timed_out_and_not_completed() {
     let project = Project::new(
@@ -848,19 +776,10 @@ fn a_task_finishing_after_its_deadline_is_timed_out_and_not_completed() {
         serde_json::json!({"runtime-slow": {"sleep_ms": 80}}),
     );
 
-    let error = execute(Study::load(project.path()).unwrap()).unwrap_err();
+    let error = execute(StudyPlan::load(project.path()).unwrap()).unwrap_err();
     assert!(has_task_timeout(&error));
 
-    let metadata: serde_json::Value = serde_json::from_slice(
-        &fs::read(
-            project
-                .execution_directory()
-                .join("replicate-000000/task-000000/metadata.json"),
-        )
-        .unwrap(),
-    )
-    .unwrap();
-    assert_eq!(metadata["status"]["state"], "failed");
+    assert_timeout_has_no_successful_task_commit(&project);
 }
 
 #[test]
@@ -869,19 +788,10 @@ fn a_phase_finishing_after_its_deadline_is_timed_out_and_not_completed() {
     study["phases"]["run"]["timeout_ms"] = 20.into();
     let project = Project::new(study, serde_json::json!({"runtime-slow": {"sleep_ms": 80}}));
 
-    let error = execute(Study::load(project.path()).unwrap()).unwrap_err();
+    let error = execute(StudyPlan::load(project.path()).unwrap()).unwrap_err();
     assert!(has_phase_timeout(&error));
 
-    let metadata: serde_json::Value = serde_json::from_slice(
-        &fs::read(
-            project
-                .execution_directory()
-                .join("replicate-000000/task-000000/metadata.json"),
-        )
-        .unwrap(),
-    )
-    .unwrap();
-    assert_eq!(metadata["status"]["state"], "failed");
+    assert_timeout_has_no_successful_task_commit(&project);
 }
 
 #[cfg(unix)]
@@ -915,7 +825,7 @@ fn parallel_replicate_fail_fast_cancels_siblings_on_first_observed_failure() {
     let project = replicate_program_project("fail_fast", 3);
     let started = Instant::now();
 
-    let error = execute(Study::load(project.path()).unwrap()).unwrap_err();
+    let error = execute(StudyPlan::load(project.path()).unwrap()).unwrap_err();
 
     assert!(matches!(error, RuntimeError::Replicate { index: 0, .. }));
     assert!(started.elapsed() < Duration::from_secs(2));
@@ -934,7 +844,7 @@ fn parallel_replicate_fail_fast_cancels_siblings_on_first_observed_failure() {
 fn parallel_replicate_finish_all_allows_successful_siblings_to_finish() {
     let project = replicate_program_project("finish_all", 0);
 
-    let error = execute(Study::load(project.path()).unwrap()).unwrap_err();
+    let error = execute(StudyPlan::load(project.path()).unwrap()).unwrap_err();
 
     assert!(matches!(error, RuntimeError::Replicate { index: 0, .. }));
     let execution = project.execution_directory();
@@ -978,7 +888,7 @@ fn phase_fail_fast_cancels_an_active_sibling() {
     let project = phase_program_project("fail_fast", 3);
     let started = Instant::now();
 
-    execute(Study::load(project.path()).unwrap()).unwrap_err();
+    execute(StudyPlan::load(project.path()).unwrap()).unwrap_err();
 
     assert!(started.elapsed() < Duration::from_secs(2));
     assert!(
@@ -994,7 +904,7 @@ fn phase_fail_fast_cancels_an_active_sibling() {
 fn phase_finish_all_allows_an_active_sibling_to_finish() {
     let project = phase_program_project("finish_all", 0);
 
-    execute(Study::load(project.path()).unwrap()).unwrap_err();
+    execute(StudyPlan::load(project.path()).unwrap()).unwrap_err();
 
     assert!(
         project
@@ -1063,7 +973,7 @@ fn timing_ranges(path: &Path, prefix: &str) -> Vec<(std::time::SystemTime, std::
 #[test]
 fn sequential_and_parallel_replicate_policies_have_distinct_admission() {
     let sequential = timing_program_project("sequential");
-    let sequential_summary = execute(Study::load(sequential.path()).unwrap()).unwrap();
+    let sequential_summary = execute(StudyPlan::load(sequential.path()).unwrap()).unwrap();
     assert_eq!(
         sequential_summary
             .replicates()
@@ -1076,7 +986,7 @@ fn sequential_and_parallel_replicate_policies_have_distinct_admission() {
     assert!(sequential_ranges[1].0 >= sequential_ranges[0].1);
 
     let parallel = timing_program_project("parallel");
-    let parallel_summary = execute(Study::load(parallel.path()).unwrap()).unwrap();
+    let parallel_summary = execute(StudyPlan::load(parallel.path()).unwrap()).unwrap();
     assert_eq!(
         parallel_summary
             .replicates()
@@ -1115,7 +1025,7 @@ sleep 0.2
 "#,
     );
 
-    execute(Study::load(project.path()).unwrap()).unwrap();
+    execute(StudyPlan::load(project.path()).unwrap()).unwrap();
 
     let ranges = timing_ranges(project.path(), "replicate-");
     let latest_start = ranges.iter().map(|range| range.0).max().unwrap();
@@ -1170,7 +1080,7 @@ sleep 0.25
 "#,
     );
 
-    let summary = execute_with_observer(Study::load(project.path()).unwrap(), || {
+    let summary = execute_with_observer(StudyPlan::load(project.path()).unwrap(), || {
         Ok(AdmissionObserver(observer_admissions))
     })
     .unwrap();
@@ -1243,7 +1153,7 @@ fn pause_freezes_task_and_phase_timeouts_and_start_precedes_progress() {
     let events = Arc::new(Mutex::new(Vec::new()));
     let observed = events.clone();
     let started = Instant::now();
-    execute_with_observer(Study::load(project.path()).unwrap(), || {
+    execute_with_observer(StudyPlan::load(project.path()).unwrap(), || {
         Ok(Observer {
             control: Default::default(),
             events,
@@ -1286,7 +1196,7 @@ fn program_diagnostics_are_live_and_raw_logs_are_preserved() {
     project.write_executable("diagnostics.sh", "#!/bin/sh\nprintf 'stdout sentinel\\n'\nprintf '%s\\n' '@workflow {\"version\":1,\"kind\":\"log\",\"level\":\"warning\",\"message\":\"live sentinel\"}' >&2\nprintf '%s\\n' '@workflow malformed' >&2\nsleep 0.05\n");
     let events = Arc::new(Mutex::new(Vec::new()));
     let observed = events.clone();
-    let summary = execute_with_observer(Study::load(project.path()).unwrap(), || {
+    let summary = execute_with_observer(StudyPlan::load(project.path()).unwrap(), || {
         Ok(Observer(events))
     })
     .unwrap();
@@ -1314,7 +1224,7 @@ fn timeout_stops_a_programs_descendant_process() {
         "descendant.sh",
         "#!/bin/sh\nsleep 30 &\necho $! > descendant.pid\nwait\n",
     );
-    let error = execute(Study::load(project.path()).unwrap()).unwrap_err();
+    let error = execute(StudyPlan::load(project.path()).unwrap()).unwrap_err();
     assert!(has_task_timeout(&error));
     let pid = fs::read_to_string(
         project
@@ -1341,11 +1251,11 @@ fn timeout_stops_a_programs_descendant_process() {
 }
 
 fn select_phases(project: &Project, active: &[usize], source: Option<&Path>) {
-    let path = project.path().join("wf_configs/study.json");
+    let path = project.path().join("wf_configs/runtime.json");
     let mut study: serde_json::Value = serde_json::from_slice(&fs::read(&path).unwrap()).unwrap();
     study["active_phases"] = serde_json::json!(active);
     if let Some(source) = source {
-        study["reuse_from"] = serde_json::json!(source);
+        study["reuse_from"] = serde_json::json!({"kind":"local","execution":source});
     } else {
         study.as_object_mut().unwrap().remove("reuse_from");
     }
@@ -1367,7 +1277,7 @@ fn phase_indices_use_dependency_order_and_reuse_preserves_task_identity_and_path
         }),
         serde_json::json!({}),
     );
-    let study = Study::load(project.path()).unwrap();
+    let study = StudyPlan::load(project.path()).unwrap();
     let planned = study
         .plan_summary()
         .phases()
@@ -1393,7 +1303,7 @@ fn phase_indices_use_dependency_order_and_reuse_preserves_task_identity_and_path
         .output_directory()
         .to_path_buf();
     select_phases(&project, &[1], Some(first.output_directory()));
-    let second = execute(Study::load(project.path()).unwrap()).unwrap();
+    let second = execute(StudyPlan::load(project.path()).unwrap()).unwrap();
     let reused = &second.replicates()[0].phases()[0];
     assert!(reused.was_reused());
     assert_eq!(reused.tasks()[0].identity(), planned[0].3);
@@ -1408,7 +1318,7 @@ fn phase_indices_use_dependency_order_and_reuse_preserves_task_identity_and_path
         "ready"
     );
     select_phases(&project, &[1], Some(second.output_directory()));
-    let third = execute(Study::load(project.path()).unwrap()).unwrap();
+    let third = execute(StudyPlan::load(project.path()).unwrap()).unwrap();
     assert_eq!(
         third.replicates()[0].phases()[0].tasks()[0].output_directory(),
         original
@@ -1433,12 +1343,12 @@ fn reuse_rejects_missing_failed_or_changed_inputs_before_creating_output() {
         serde_json::json!({"input":1}),
     );
     assert!(matches!(
-        execute(Study::load(project.path()).unwrap()),
+        execute(StudyPlan::load(project.path()).unwrap()),
         Err(RuntimeError::Reuse { .. })
     ));
     assert!(!project.path().join("output").exists());
     select_phases(&project, &[0], None);
-    let first = execute(Study::load(project.path()).unwrap()).unwrap();
+    let first = execute(StudyPlan::load(project.path()).unwrap()).unwrap();
     select_phases(&project, &[1], Some(first.output_directory()));
     fs::write(
         project.path().join("wf_configs/parameters.json"),
@@ -1446,7 +1356,7 @@ fn reuse_rejects_missing_failed_or_changed_inputs_before_creating_output() {
     )
     .unwrap();
     assert!(matches!(
-        execute(Study::load(project.path()).unwrap()),
+        execute(StudyPlan::load(project.path()).unwrap()),
         Err(RuntimeError::Reuse { .. })
     ));
     fs::write(
@@ -1462,11 +1372,13 @@ fn reuse_rejects_missing_failed_or_changed_inputs_before_creating_output() {
     value["status"] = "failed".into();
     fs::write(metadata, serde_json::to_vec(&value).unwrap()).unwrap();
     assert!(matches!(
-        execute(Study::load(project.path()).unwrap()),
+        execute(StudyPlan::load(project.path()).unwrap()),
         Err(RuntimeError::Reuse { .. })
     ));
     assert_eq!(
-        fs::read_dir(project.path().join("output")).unwrap().count(),
+        fs::read_dir(project.path().with_extension("work").join("executions"))
+            .unwrap()
+            .count(),
         1
     );
 }
@@ -1484,7 +1396,7 @@ fn reuse_requires_current_receipts_even_when_legacy_summaries_exist() {
         }),
         serde_json::json!({"runtime-slow":{"sleep_ms":0}}),
     );
-    let first = execute(Study::load(project.path()).unwrap()).unwrap();
+    let first = execute(StudyPlan::load(project.path()).unwrap()).unwrap();
     let task = &first.replicates()[0].phases()[0].tasks()[0];
     let receipt = task.output_directory().join("workflow-result.json");
     let original = fs::read(&receipt).unwrap();
@@ -1505,11 +1417,13 @@ fn reuse_requires_current_receipts_even_when_legacy_summaries_exist() {
             fs::remove_file(&receipt).unwrap();
         }
         assert!(matches!(
-            execute(Study::load(project.path()).unwrap()),
+            execute(StudyPlan::load(project.path()).unwrap()),
             Err(RuntimeError::Reuse { .. })
         ));
         assert_eq!(
-            fs::read_dir(project.path().join("output")).unwrap().count(),
+            fs::read_dir(project.path().with_extension("work").join("executions"))
+                .unwrap()
+                .count(),
             1
         );
     }
@@ -1534,7 +1448,7 @@ fn reuse_rejects_modified_stored_inputs_for_program_and_execution_unit_tasks() {
             }),
             serde_json::json!({"runtime-slow":{"sleep_ms":0}}),
         );
-        let first = execute(Study::load(project.path()).unwrap()).unwrap();
+        let first = execute(StudyPlan::load(project.path()).unwrap()).unwrap();
         let output = first.replicates()[0].phases()[0].tasks()[0].output_directory();
         select_phases(&project, &[1], Some(first.output_directory()));
         for file in ["workflow-config.json", "workflow-dependencies.json"] {
@@ -1544,7 +1458,7 @@ fn reuse_rejects_modified_stored_inputs_for_program_and_execution_unit_tasks() {
             changed.push(b' '); // Even a semantic no-op changes the committed bytes.
             fs::write(&path, changed).unwrap();
             assert!(matches!(
-                execute(Study::load(project.path()).unwrap()),
+                execute(StudyPlan::load(project.path()).unwrap()),
                 Err(RuntimeError::Reuse { .. })
             ));
             assert!(
@@ -1561,7 +1475,9 @@ fn reuse_rejects_modified_stored_inputs_for_program_and_execution_unit_tasks() {
                 .is_err()
             );
             assert_eq!(
-                fs::read_dir(project.path().join("output")).unwrap().count(),
+                fs::read_dir(project.path().with_extension("work").join("executions"))
+                    .unwrap()
+                    .count(),
                 1
             );
             fs::write(&path, original).unwrap();
@@ -1586,21 +1502,27 @@ fn reuse_rejects_a_changed_resolved_executable_even_with_the_same_command_name()
     }
     let link = project.path().join("producer");
     symlink(project.path().join("a/producer"), &link).unwrap();
-    let first = execute(Study::load(project.path()).unwrap()).unwrap();
+    let first = execute(StudyPlan::load(project.path()).unwrap()).unwrap();
     fs::remove_file(&link).unwrap();
     symlink(project.path().join("b/producer"), &link).unwrap();
     select_phases(&project, &[1], Some(first.output_directory()));
-    let error = execute(Study::load(project.path()).unwrap()).unwrap_err();
-    assert!(error.to_string().contains("resolved executable differs"));
+    let error = execute(StudyPlan::load(project.path()).unwrap()).unwrap_err();
+    assert!(
+        error
+            .to_string()
+            .contains("captured executable or script content differs")
+    );
     assert_eq!(
-        fs::read_dir(project.path().join("output")).unwrap().count(),
+        fs::read_dir(project.path().with_extension("work").join("executions"))
+            .unwrap()
+            .count(),
         1
     );
 }
 
 #[test]
 #[cfg(unix)]
-fn python_reuse_ignores_launcher_changes_but_rejects_changed_resolved_scientific_scripts() {
+fn python_reuse_verifies_interpreter_and_scientific_script_contents() {
     use std::os::unix::fs::symlink;
     let project = Project::new(
         serde_json::json!({"phases":{
@@ -1619,7 +1541,7 @@ fn python_reuse_ignores_launcher_changes_but_rejects_changed_resolved_scientific
     }
     let link = project.path().join("producer.py");
     symlink(project.path().join("a/producer.py"), &link).unwrap();
-    let first = execute(Study::load(project.path()).unwrap()).unwrap();
+    let first = execute(StudyPlan::load(project.path()).unwrap()).unwrap();
     select_phases(&project, &[1], Some(first.output_directory()));
     let manifest = project.path().join("wf_configs/study.json");
     let mut value: serde_json::Value =
@@ -1627,20 +1549,17 @@ fn python_reuse_ignores_launcher_changes_but_rejects_changed_resolved_scientific
     value["phases"]["prepare"]["tasks"][0]["python"]["environment"]["executable"] =
         "/bin/false".into();
     fs::write(&manifest, serde_json::to_vec(&value).unwrap()).unwrap();
-    // A different launcher is operational and never executes during this import.
-    assert!(execute(Study::load(project.path()).unwrap()).is_ok());
+    // Interpreter bytes are part of the reproduction closure and cannot change.
+    assert!(execute(StudyPlan::load(project.path()).unwrap()).is_err());
+    value["phases"]["prepare"]["tasks"][0]["python"]["environment"]["executable"] =
+        "/bin/true".into();
+    fs::write(&manifest, serde_json::to_vec(&value).unwrap()).unwrap();
+    // Identical scientific script bytes at a different resolved path are compatible.
     fs::remove_file(&link).unwrap();
     symlink(project.path().join("b/producer.py"), &link).unwrap();
-    let error = execute(Study::load(project.path()).unwrap()).unwrap_err();
-    assert!(
-        error
-            .to_string()
-            .contains("resolved scientific script differs")
-    );
-    assert_eq!(
-        fs::read_dir(project.path().join("output")).unwrap().count(),
-        2
-    );
+    assert!(execute(StudyPlan::load(project.path()).unwrap()).is_ok());
+    fs::write(project.path().join("b/producer.py"), b"# changed science\n").unwrap();
+    assert!(execute(StudyPlan::load(project.path()).unwrap()).is_err());
 }
 
 #[test]
@@ -1656,14 +1575,16 @@ fn reuse_cannot_mix_stale_results_with_rerun_prerequisites() {
         }),
         serde_json::json!({}),
     );
-    let first = execute(Study::load(project.path()).unwrap()).unwrap();
+    let first = execute(StudyPlan::load(project.path()).unwrap()).unwrap();
     select_phases(&project, &[0, 2], Some(first.output_directory()));
     assert!(matches!(
-        execute(Study::load(project.path()).unwrap()),
+        execute(StudyPlan::load(project.path()).unwrap()),
         Err(RuntimeError::Reuse { .. })
     ));
     assert_eq!(
-        fs::read_dir(project.path().join("output")).unwrap().count(),
+        fs::read_dir(project.path().with_extension("work").join("executions"))
+            .unwrap()
+            .count(),
         1
     );
 }

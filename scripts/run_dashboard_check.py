@@ -1,7 +1,7 @@
-"""Run a release example in a real PTY and type exit after its terminal outcome.
+"""Attach an independent dashboard in a PTY, detach, and verify terminal restore.
 
-Usage: python3 scripts/run_dashboard_check.py PROJECT COMMAND [ARG ...]
-This is a CI/release check. Users run the dashboard inside screen or tmux.
+Usage: python scripts/run_dashboard_check.py SOCKET [DASHBOARD_BINARY]
+The caller owns engine lifecycle and may keep executing after this check.
 """
 import errno
 import fcntl
@@ -16,49 +16,35 @@ import termios
 import time
 
 
-def main() -> int:
-    project = Path(sys.argv[1]).resolve()
-    previous = set((project / "output").glob("execution-*"))
+def main():
+    socket = sys.argv[1]
+    binary = sys.argv[2] if len(sys.argv) > 2 else str(Path(__file__).resolve().parents[1] / "target/debug/workflow-dashboard")
     master, slave = pty.openpty()
     fcntl.ioctl(slave, termios.TIOCSWINSZ, struct.pack("HHHH", 40, 160, 0, 0))
     before = termios.tcgetattr(slave)
-    child = subprocess.Popen(sys.argv[2:], stdin=slave, stdout=slave, stderr=slave,
+    child = subprocess.Popen([binary, socket], stdin=slave, stdout=slave, stderr=slave,
                              env=dict(os.environ, TERM="xterm-256color"))
-    terminal_output = bytearray()
-    log_path = None
-    shown = 0
-    sent_exit = False
+    output = bytearray()
+    sent = False
     try:
-        deadline = time.monotonic() + 300
+        deadline = time.monotonic() + 15
         while child.poll() is None and time.monotonic() < deadline:
-            if select.select([master], [], [], 0.05)[0]:
+            if select.select([master], [], [], .05)[0]:
                 try:
-                    terminal_output.extend(os.read(master, 65536))
-                    del terminal_output[:-65536]
+                    output.extend(os.read(master, 65536))
                 except OSError as error:
                     if error.errno != errno.EIO:
                         raise
-            if log_path is None:
-                for execution in set((project / "output").glob("execution-*")) - previous:
-                    if (execution / "log.txt").is_file():
-                        log_path = execution / "log.txt"
-                        break
-            if log_path is not None:
-                log = log_path.read_text()
-                print(log[shown:], end="", flush=True)
-                shown = len(log)
-                if not sent_exit and any(message in log for message in (
-                    "workflow: completed", "workflow: failed", "workflow: cancelled"
-                )):
-                    os.write(master, b"exit\r")
-                    sent_exit = True
+            if not sent and b"q detach" in output:
+                os.write(master, b"\x1b[6~\x1b[5~q")
+                sent = True
         if child.poll() is None:
-            raise RuntimeError("dashboard example exceeded the 300-second check deadline")
+            raise RuntimeError("dashboard failed to detach")
         if child.returncode:
-            print(terminal_output.decode(errors="replace"), file=sys.stderr)
+            raise RuntimeError(output.decode(errors="replace"))
+        assert sent, "dashboard did not render"
         assert termios.tcgetattr(slave) == before, "terminal state was not restored"
-        assert sent_exit or child.returncode, "example exited without a recorded terminal outcome"
-        return child.returncode
+        return 0
     finally:
         if child.poll() is None:
             child.kill()

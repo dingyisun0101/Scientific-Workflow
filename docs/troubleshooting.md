@@ -1,26 +1,23 @@
 # Troubleshooting
 
-| Symptom | Check and remedy |
+| Symptom | Action |
 | --- | --- |
-| Missing or renamed configuration | Restore `wf_configs/study.json` and `wf_configs/parameters.json`; pass the project root to `run`. |
-| Unknown JSON field | Consult [configuration](guide/4-project-configuration.md); scientific parameters belong in `parameters.json`. |
-| Unknown execution unit | Match the task key to a linked `#[execution_unit]` registration. |
-| Missing or wrong constants | Match the unit's registered key and `Constants` fields; retain `deny_unknown_fields`. |
-| Missing Python/NumPy companion | Activate the intended Python 3.14+ environment and repeat the [installation checks](guide/2-installation.md). |
-| Dashboard rejected | Run with terminal stdin and stderr, inside `screen` or `tmux` for persistent sessions. |
-| Successful run appears to remain open | Type `exit` and Enter to dismiss the final dashboard. |
-| Disk remains paused after freeing space | Reach the recovery threshold, then explicitly type `resume`; early commands are not queued. |
-| Fewer working tasks than expected | Check global threads, task resources, phase concurrency, dependencies, and replicate scheduling. |
-| Threads differ from CPU utilization | Thread counts show allocations, not measured execution activity. |
-| Missing or ambiguous dependency | Check producer completion and add explicit phase/task/member filters; `.optional()` does not resolve ambiguity. |
-| Plot settings ignore the sweep | Read resolved settings with project helpers rather than parsing source JSON. |
-| Reuse is rejected | Compare captured scientific inputs and source completion; follow [reuse rules](guide/11-reusing-results.md). |
-| Interrupted conversion | Retry the same destination; verified completed members can be reused. A failed batch has no success manifest. |
-| Reader rejects a recording | Check completion, integrity, and recording-format support. Boundary streams require format 8 support. |
+| Unknown field or workflow_schema 1 rejected | Follow migration.md; split runtime policy and upgrade to schema 2. |
+| Unknown execution_unit in generic CLI | Supply the executable that links that registration with --runner. |
+| Start succeeded but science failed | Read actual wait outcome and durable failure/event evidence. |
+| Dashboard disappeared | Attach another to the same socket; engine ownership is independent. |
+| Socket unavailable, durable status says running | Treat it as a stale observation; inspect engine.log and recover committed tasks into a new run. |
+| Storage safety gate closed | Restore transport/credentials/capacity, wait for health, then explicitly resume. |
+| Workspace capacity exceeded | Increase the external workspace budget or reduce chunk/task working size; named remote inputs can stream. |
+| Readback or checksum failure | Preserve evidence and repair the source/provider; never relabel corrupted objects as committed. |
+| Seal refuses active consumers | Release managed readers and materialization/mmap leases before retrying. |
+| Seal sees foreign-host owner | Investigate the original host/process; do not steal live ownership. |
+| Raw artifact was sealed | Regenerate it from captured science; retained processed products remain available. |
+| Python import _native fails | Rebuild/install the wheel for Python 3.14+; a source-only PYTHONPATH is insufficient. |
+| Python environment too large for capture | Select a smaller task environment or increase workspace; declare all needed packages. |
 
-Read execution `log.txt` and program stdout/stderr for the specific failure.
-Do not edit Workflow-owned manifests to mark incomplete work successful. Remove
-orphan conversion staging directories only after confirming no converter owns
-the destination.
-
-[Guide index](README.md) · [Operation guide](guide/10-running-and-monitoring.md)
+The HTTPS endpoint must implement the writable [object API](reference/storage.md).
+Drive credentials and OAuth permissions are external operational prerequisites.
+A captured environment reproduces software/data, not unavailable hardware, drivers,
+external services, or undeclared dependencies. Validate scientific comparisons on
+the intended execution platform.

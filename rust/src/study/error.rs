@@ -1,4 +1,4 @@
-//! Study composition and preflight failures.
+//! StudyPlan composition and preflight failures.
 
 use std::path::{Path, PathBuf};
 

@@ -2,7 +2,7 @@
 //!
 //! An ordinary application defines registered [`ExecutionUnit`]
 //! implementations, writes `wf_configs/study.json`, its declared named
-//! state-schema documents, and the central `wf_configs/parameters.json`, then
+//! state-schema documents, `wf_configs/runtime.json`, and the central `wf_configs/parameters.json`, then
 //! calls [`run`] with the project root. Workflow infers task
 //! instances, phase membership, identities, output paths, progress boundaries,
 //! recording lifecycle, and execution mechanics.
@@ -84,17 +84,17 @@
 //!   constants.
 //! - [`study`] composes parsed declarations, state semantics, and compiled execution-unit
 //!   registrations into immutable, output-free intent.
-//! - [`runtime`] consumes a completed Study and owns active execution/output.
+//! - The private runtime consumes a completed StudyPlan and owns active execution/output.
 //! - [`task`] owns execution-unit contracts and automatic lifecycle observation; the crate root re-exports ordinary authoring types.
 //! - [`state`] owns canonical scientific state and schema.
 //! - [`observation`] owns scientific observation meaning, not persistence mechanics.
 //! - [`persistence`] owns automatic durable output and verified reading.
-//! - Runtime owns lifecycle facts; the private UI subsystem implements their
-//!   automatically composed terminal presentation.
-//! - [`WorkflowError`] composes complete-workflow Study/Runtime failures.
+//! - The engine journals runtime facts and serves the versioned local socket.
+//!   Clients and the independent dashboard consume this protocol.
+//! - [`WorkflowError`] composes complete-workflow StudyPlan/Runtime failures.
 //!
 //! The crate-level [`run`] facade performs the sole ordinary transition from
-//! project root to Study to Runtime. `Study` is the ultimate coordinator of
+//! project root to StudyPlan to Runtime. `StudyPlan` is the ultimate coordinator of
 //! declared intent; runtime is the ultimate coordinator of active execution.
 //! Inspection and embedding integrations import APIs directly from their
 //! owning module roots. [`prelude`] contains only ordinary unit-authoring APIs
@@ -109,18 +109,30 @@
 
 extern crate self as scientific_workflow;
 
+#[cfg(test)]
 mod composition;
 mod error;
+#[cfg(test)]
+mod test_support;
 
 pub mod config;
 pub mod observation;
 pub mod persistence;
 pub mod prelude;
-pub mod runtime;
+mod runtime;
+pub use runtime::RuntimeError;
+pub mod artifact;
+pub mod campaign;
+mod engine;
+pub mod provenance;
+pub mod registry;
+pub mod seal;
 pub mod state;
+mod storage;
 pub mod study;
 pub mod task;
-mod ui;
+mod workspace;
+pub use engine::RunHandle;
 
 pub use error::WorkflowError;
 pub use scientific_workflow_macros::execution_unit;
@@ -128,29 +140,61 @@ pub use task::{
     ExecutionUnit, InitializationContext, MemberCompletion, MemberView, SeedError, UnitResult,
 };
 
-/// Loads, preflights, and executes the Workflow project rooted at
-/// `project_root`.
+/// Starts an independent engine for the input folder after complete validation and capture.
 ///
-/// This is the sole ordinary application entry point. Project loading and
-/// Study compilation finish before Runtime receives the validated immutable
-/// Study. Successful completion returns `()`; embedding integrations can load
-/// a [`study::Study`] and call [`runtime::execute`] to retain a read-only run summary.
-///
-/// Recognizes `--clean` in process arguments before an optional `--` delimiter.
-/// After preflight, this clears `<project_root>/output` while holding exclusive
-/// project ownership. Symlink output roots, active runs, and reuse sources in
-/// that directory are rejected. Other application arguments are ignored.
-/// Embedding through [`runtime::execute`] never reads process arguments.
-/// Execution requires terminal stdin and stderr for the dashboard; use screen
-/// or tmux. A missing terminal fails before output creation or cleanup.
+/// The explicit runtime interface selects headless launch or a separate dashboard.
+/// `--wait` waits for the actual terminal outcome; ordinary launch returns after
+/// socket readiness. Model-linked runners also accept `--workflow-check INPUT`
+/// and `--workflow-start INPUT`. Authored inputs remain unchanged.
 pub fn run(project_root: &std::path::Path) -> Result<(), WorkflowError> {
-    let study = study::Study::load(project_root)?;
-    let clean = std::env::args_os()
-        .skip(1)
-        .take_while(|arg| arg != "--")
-        .any(|arg| arg == "--clean");
-    composition::execute_options(study, clean)?;
-    Ok(())
+    engine::application(project_root)
+}
+
+/// Validates and expands a study without executing tasks or creating output.
+pub fn check(input: &std::path::Path) -> Result<CheckReport, WorkflowError> {
+    if input.join("campaign.json").is_file() {
+        let plan = campaign::CampaignPlan::load(input)?;
+        plan.check()?;
+        return Ok(CheckReport {
+            kind: "campaign".into(),
+            studies: plan.studies().map(str::to_owned).collect(),
+            tasks: None,
+            threads: None,
+        });
+    }
+    let study = study::StudyPlan::load(input)?;
+    runtime::check_prerequisites(&study)?;
+    Ok(CheckReport {
+        kind: "study".into(),
+        studies: vec!["study".into()],
+        tasks: Some(study.plan_summary().phases().map(|p| p.tasks().len()).sum()),
+        threads: Some(study.threads()),
+    })
+}
+/// Validation-only summary. No execution or destination allocation occurs.
+#[derive(Clone, Debug, serde::Serialize, serde::Deserialize)]
+pub struct CheckReport {
+    /// StudyPlan or campaign.
+    pub kind: String,
+    /// Validated member identifiers, in declaration order.
+    pub studies: Vec<String>,
+    /// Expanded standalone task count.
+    pub tasks: Option<usize>,
+    /// Standalone budget; campaigns have no shared compute budget.
+    pub threads: Option<usize>,
+}
+
+/// Captures inputs and starts an independent engine, returning after socket readiness.
+pub fn start(input: &std::path::Path) -> Result<RunHandle, WorkflowError> {
+    engine::start(input)
+}
+
+/// Opens an authoritative run for verified artifact access.
+pub fn open_run(
+    location: &artifact::StorageLocation,
+    id: &str,
+) -> std::io::Result<artifact::RunArchive> {
+    artifact::RunArchive::open(location, id)
 }
 
 /// Implementation details used by Workflow's declaration macros.
@@ -161,4 +205,41 @@ pub fn run(project_root: &std::path::Path) -> Result<(), WorkflowError> {
 pub mod __private {
     pub use crate::task::ExecutionUnitRegistration;
     pub use inventory;
+}
+
+/// Applies guarded sealing after verifying preservation evidence. Optional replay
+/// uses an explicitly supplied scientific reproduction service.
+pub fn seal_run(
+    location: &artifact::StorageLocation,
+    id: &str,
+    workspace: &std::path::Path,
+    reproducer: Option<&dyn seal::ReproductionRunner>,
+) -> std::io::Result<seal::SealReport> {
+    seal::execute(location, id, workspace, reproducer)
+}
+
+/// Executes the complete captured graph and applies study-defined comparisons.
+/// The verification run is itself retained and sealed after a successful comparison.
+pub fn reproduce_run(
+    location: &artifact::StorageLocation,
+    id: &str,
+    workspace: &std::path::Path,
+) -> std::io::Result<seal::ReproductionEvidence> {
+    use seal::ReproductionRunner;
+    engine::CapturedReproducer {
+        workspace: workspace.into(),
+    }
+    .reproduce(&open_run(location, id)?)
+}
+
+/// Seals after an explicitly requested full captured reproduction and scientific comparison.
+pub fn seal_run_with_reproduction(
+    location: &artifact::StorageLocation,
+    id: &str,
+    workspace: &std::path::Path,
+) -> std::io::Result<seal::SealReport> {
+    let runner = engine::CapturedReproducer {
+        workspace: workspace.join("reproduction-check"),
+    };
+    seal::execute(location, id, workspace, Some(&runner))
 }

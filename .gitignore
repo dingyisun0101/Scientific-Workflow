@@ -80,3 +80,8 @@ coverage/
 
 .DS_Store
 Thumbs.db
+
+# Generated native Python binding from editable builds.
+/python/src/scientific_workflow/_native*.so
+/python/src/scientific_workflow/_native*.pyd
+/python/src/scientific_workflow/_native*.dylib

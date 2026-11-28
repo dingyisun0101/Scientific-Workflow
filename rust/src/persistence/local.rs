@@ -1,7 +1,7 @@
 //! Private local persistence adapter and verified reconstruction.
 //!
 //! This module is not API. Runtime reaches it only through the parent
-//! `PersistenceSession`, which supplies Study's immutable plan, inferred path,
+//! `PersistenceSession`, which supplies StudyPlan's immutable plan, inferred path,
 //! observation plan, schema, and provenance. Execution units and applications cannot
 //! construct or drive these writers.
 //!
@@ -255,7 +255,7 @@ pub(crate) struct SystemStateWriter {
 }
 
 impl SystemStateWriter {
-    /// Creates the sole local writer from settings already resolved by Study.
+    /// Creates the sole local writer from settings already resolved by StudyPlan.
     pub(crate) fn create(
         root: PathBuf,
         descriptor: BoundObservationPlan,

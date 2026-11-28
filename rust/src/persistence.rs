@@ -1,8 +1,8 @@
 //! Automatic durable member recordings and program workspaces.
 //!
 //! Ordinary applications configure persistence only through
-//! `wf_configs/study.json`.
-//! Study owns an immutable effective plan, while Runtime privately constructs
+//! `wf_configs/runtime.json`.
+//! StudyPlan owns an immutable effective plan, while Runtime privately constructs
 //! and drives persistence. Execution unit tasks receive structured state recordings;
 //! generic program and Python tasks receive config/dependency snapshots,
 //! captured logs, launcher provenance, and an artifact directory. The module

@@ -1,0 +1,20 @@
+{
+  "threads": 4,
+  "compute": {
+    "mode": "isolated"
+  },
+  "active_phases": [
+    0,
+    1,
+    2
+  ],
+  "interface": "headless",
+  "storage": {
+    "backend": "filesystem",
+    "root": "/tmp/workflow-examples/attractor_2d/results"
+  },
+  "workspace": {
+    "root": "/tmp/workflow-examples/attractor_2d/work",
+    "max_bytes": 1073741824
+  }
+}

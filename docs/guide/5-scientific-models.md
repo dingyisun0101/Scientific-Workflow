@@ -1,7 +1,8 @@
 # 5. Scientific models
 
 **Outcome:** adapt your own scientific model to the first study's execution-unit
-contract. Use chapter 3's complete implementation as the working starting point.
+contract. Chapter 3 supplies a runnable counter model. The population-model
+illustrations below use different scientific fields to explain the same contract.
 
 ## Why Serde and `Deserialize` appear
 

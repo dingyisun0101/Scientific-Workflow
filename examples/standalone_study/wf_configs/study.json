@@ -1,0 +1,1 @@
+{"workflow_schema":2,"seed":42,"paths":{"states":{"counter":"wf_configs/states/counter.json"}},"phases":{"simulate":{"tasks":[{"execution_unit":"counter","state":"counter"}]}}}

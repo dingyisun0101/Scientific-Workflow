@@ -2,7 +2,7 @@
 import json
 from scientific_workflow.dependencies import Dependencies
 from scientific_workflow.npy import open_npy_batch
-from scientific_workflow.project import output_directory, parameters
+from scientific_workflow.context import output_directory, parameters
 from scientific_workflow.reporting import log
 
 settings = parameters("analysis")

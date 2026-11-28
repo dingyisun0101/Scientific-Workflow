@@ -15,6 +15,7 @@ struct Inner {
 #[derive(Default)]
 struct State {
     manual_pause: bool,
+    storage: std::collections::BTreeMap<String, bool>,
     disk_pause: bool,
     disk_ready: bool,
     paused_since: Option<Instant>,
@@ -81,9 +82,10 @@ impl RunControl {
             .state
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner);
-        if state.disk_pause && !state.disk_ready {
+        if (state.disk_pause && !state.disk_ready) || state.storage.values().any(|ready| !*ready) {
             return false;
         }
+        state.storage.clear();
         state.manual_pause = false;
         state.disk_pause = false;
         state.disk_ready = false;
@@ -107,13 +109,34 @@ impl RunControl {
         self.0.wake.notify_all();
     }
     fn update_clock(state: &mut State) {
-        let paused = state.disk_pause || state.manual_pause;
+        let paused = state.disk_pause || state.manual_pause || !state.storage.is_empty();
         if paused && !state.cancelled && state.paused_since.is_none() {
             state.paused_since = Some(Instant::now());
         }
         if !paused && let Some(start) = state.paused_since.take() {
             state.paused_total += start.elapsed();
         }
+    }
+    pub(crate) fn storage_pressure(&self, component: &str, healthy: bool) {
+        let mut state = self
+            .0
+            .state
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        if !healthy || state.storage.contains_key(component) {
+            state.storage.insert(component.into(), healthy);
+        }
+        Self::update_clock(&mut state);
+        self.0.wake.notify_all();
+    }
+    pub(crate) fn storage_paused(&self) -> bool {
+        !self
+            .0
+            .state
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .storage
+            .is_empty()
     }
     pub(crate) fn paused(&self) -> bool {
         self.0
@@ -141,23 +164,12 @@ impl RunControl {
     pub(crate) fn status(&self) -> &'static str {
         if self.cancelled() {
             "cancelling"
-        } else if self.disk_paused() {
-            let state = self
-                .0
-                .state
-                .lock()
-                .unwrap_or_else(std::sync::PoisonError::into_inner);
-            if state.disk_ready {
-                "disk ready; type resume and Enter"
-            } else {
-                "disk pause; free space, then type resume"
-            }
         } else if !self.paused() {
             "running"
         } else if self.0.parked.load(Ordering::Acquire) >= self.0.active.load(Ordering::Acquire) {
             "paused"
         } else {
-            "pausing; waiting for active calls/programs"
+            "pausing"
         }
     }
     pub(crate) fn activity(&self) -> Activity {

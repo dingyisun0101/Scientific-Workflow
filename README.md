@@ -1,120 +1,56 @@
 # Scientific Workflow
 
-**Focus on science itself.**
+Scientific Workflow runs configuration-driven scientific studies with linked Rust
+models, external programs, Python analysis, verified recordings, and reproducible
+retention. Rust 0.17.0 and Python 0.7.0 introduce a **fully breaking generation**.
+Read [migration](docs/migration.md) before upgrading an existing application.
 
-Scientific computing can feel like spending 90% of your time fighting computer
-systems: wiring programs together, implementing I/O, assembling Cartesian
-products of parameters, tracking runs, and getting results into visualization tools.
+Author three files beneath an input-only study folder:
 
-Scientific Workflow takes that infrastructure work off your hands. Once your
-scientific models and analysis components are integrated, define sweeps,
-replicates, dependencies, recording, and analysis pipelines in JSON—without
-writing custom orchestration code for each study.
+```text
+study/wf_configs/
+├── study.json       science, task graph, schemas, seeds, artifact roles
+├── runtime.json     interface, compute, storage, bounded local workspace
+└── parameters.json  constants and sweeps
+```
 
-**Write your science. Let Workflow handle the experiment around it.**
+A model-linked application calls `scientific_workflow::run(&Path)`. It registers
+its scientific `ExecutionUnit` implementations; Workflow owns scheduling,
+recording, capture, recovery, and storage. Physics in Parallel remains a numerical
+library consumed by application models.
 
-> **Breaking generation: Rust 0.16.0 / Python 0.6.0** supersedes Rust 0.15.x /
-> Python 0.5.x. Workflow now requires v2 task receipts with verified captured
-> inputs and produces NPY v3. No legacy-reuse adapter or compatibility alias
-> restores the older receipt contract. Scientific Rust APIs and raw recording
-> formats 7/8 remain supported. Read the [migration guide](docs/migration-0.16.0.md) before upgrading.
+```sh
+cargo build --workspace --locked
+workflow check /absolute/study --runner /absolute/model-runner
+workflow start /absolute/study --runner /absolute/model-runner
+workflow-dashboard /socket/from/returned/handle
+workflow wait /socket/from/returned/handle
+```
 
-Current patches are Rust **0.16.1** and Python **0.6.1**. The Rust patch accepts
-stable Python companions `>=0.6,<0.7` during conversion and reuse; the Python
-patch corrects documentation links. APIs, scientific behavior, and storage
-formats remain unchanged from the 0.16.0 / 0.6.0 breaking release.
+Start returns a UTC run identity and socket after engine readiness. The detached
+engine survives terminal or dashboard closure. `--wait` waits for the actual
+outcome. Explicit `interface: "headless"` needs no terminal; `"dashboard"` opens a
+separate visualizer when launched through the application runner. The dashboard
+can be launched and closed independently. All live status and controls use the
+versioned socket; every run also commits durable status and event history.
 
+Storage can be a local filesystem, a mounted network filesystem, a writable HTTPS
+object service, or native Google Drive. Artifact handles share verified streaming
+and bounded local materialization across Rust and Python. Authored folders remain
+unchanged. A destination manifest preserves their tree and reproduction closure;
+large data can stream without a complete local copy.
 
-Rust **0.16.1** retains numeric sweeps, automatic task labels, durable captured
-inputs, lossless conversion, and preserved scalar shapes. Its dashboard has a
-centered uppercase title, a two-second CPU average, and one-second resource refresh.
-Historical NPY v2/v3 interpretation belongs to downstream analysis.
+Campaigns execute complete studies strictly in series. Each study owns its compute
+budget. Compatible successful tasks are reusable individually, including siblings
+of a failed task. Sealing verifies captured reproduction inputs and declared
+processed products, then journals raw-data removal. Optional scientific replay
+uses the captured comparison program and explicit study-owned criteria.
 
-## Describe your study. Let AI configure it.
+- [Start here](docs/README.md) · [Configuration](docs/guide/4-project-configuration.md)
+- [Architecture and module tree](docs/target-architecture.md)
+- [Storage](docs/reference/storage.md) · [Socket protocol](protocol/socket.md)
+- [Recovery](docs/guide/11-reusing-results.md) · [Sealing](docs/reference/sealing.md)
+- [Tests](docs/tests.md) · [Application agent instructions](docs/AGENTS.md)
 
-> **All AI agents must read [docs/AGENTS.md](docs/AGENTS.md) before working
-> with Workflow or a Workflow-based scientific project.**
-
-> “Sweep these two parameters, run five replicates per combination, convert the
-> recordings to NumPy, and run our plotting script.”
-
-Once your project is properly set up, an AI assistant can translate requests
-like this into documented JSON using your registered models and existing
-analysis components. Routine study changes become configuration edits, reducing
-the Rust and Python an agent must generate, inspect, and debug—and the tokens
-spent doing so.
-
-**More scientific iteration. Less infrastructure code. Less AI context to maintain.**
-
-New scientific models and analysis algorithms still need implementation. The
-[AI-assisted studies guide](docs/guide/12-ai-assisted-studies.md) shows how
-to set up reusable components so later experiments can stay in configuration.
-
-![Scientific Workflow dashboard](docs/assets/UI-3.png)
-
-*Screenshot from 0.15.4. Live progress, compute allocations, messages, and resource usage across a study.
-Some project names and paths are redacted.*
-
-## Bring an existing project
-
-Already have a Rust, Python, or mixed-language scientific project?
-**[Migration instructions are available in `docs/AGENTS.md`](docs/AGENTS.md#13-migrate-an-existing-project-to-workflow).**
-They guide you and your AI assistant through preserving the science, replacing
-custom orchestration with Workflow configuration, connecting existing code and
-analysis, and validating the migrated results against a baseline.
-
-## From a model to an experiment
-
-**Initialization → simulation sweep → NumPy conversion → Python analysis**
-
-- **Explore parameter spaces:** declare Cartesian sweeps, correlated cases, and
-  replicates without manually enumerating tasks.
-- **Connect computation and analysis:** combine registered Rust execution units,
-  executable programs, and Python scripts through phase dependencies.
-- **Record scientific state automatically:** retain typed member recordings for
-  verified reading and NumPy conversion.
-- **Reuse completed prerequisites:** select compatible completed work when
-  rerunning downstream phases.
-- **Follow long experiments:** inspect progress, thread allocations, resource
-  usage, and logs in a live terminal dashboard.
-
-## See it work
-
-- [First population study](docs/guide/3-first-study.md): a complete minimal model
-  with automatic recordings and a verified final result.
-- [Population visualization](docs/guide/9-python-analysis-and-visualization.md):
-  turn parameter sweeps into plotted results.
-- [Dependency pipeline](examples/dependency_pipeline/README.md): initialization,
-  simulation, NumPy conversion, and Python analysis.
-- [Two-dimensional attractor](examples/attractor_2d/README.md): a larger model
-  with swept tasks and visualization.
-
-## Get started
-
-**[Read the numbered guide](docs/guide/1-overview.md)** ·
-**[Install Workflow](docs/guide/2-installation.md)** ·
-**[Documentation index](docs/README.md)**
-
-Already have an integrated project? Start with
-[parameter sweeps](docs/guide/7-parameter-sweeps-and-replicates.md) or
-[AI-assisted studies](docs/guide/12-ai-assisted-studies.md).
-
-**Requirements:** Linux, Rust 1.97+, and an interactive terminal dashboard.
-Python conversion and companion utilities require Python 3.14+ and a companion
-matching stable `>=0.6,<0.7`; the current documentation patch is 0.6.1.
-
-## Explore the project
-
-| Component | Where to go |
-| --- | --- |
-| Rust crate and `study.json` reference | [Crate README](rust/README.md) · [Rustdoc](https://docs.rs/scientific-workflow) |
-| Python readers and conversion | [Python package](python/README.md) |
-| Scientific examples | [Example index](docs/examples.md) |
-| Architecture and API contracts | [Development documentation](docs/README.md#development) |
-| Formats and compatibility | [Protocol compatibility](protocol/compatibility.md) |
-| Releases and migration | [Changelog](CHANGELOG.md) · [Migration guide](docs/migration-0.16.0.md) |
-
-## Project status and license
-
-Scientific Workflow is pre-1.0 software. Review migration notes before upgrading.
-Licensed under [MIT](rust/LICENSE).
+Supported execution platform: Linux. Rust MSRV: 1.97. Python: 3.14+, with a native
+Rust artifact bridge. NumPy conversion additionally needs the `npy` extra.

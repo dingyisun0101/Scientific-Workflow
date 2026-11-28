@@ -5,5 +5,5 @@ edition = "2024"
 publish = false
 
 [dependencies]
-scientific-workflow = "0.16.1"
-serde = { version = "1", features = ["derive"] }
+scientific-workflow = {path="../../rust",version="0.17.0"}
+serde = { version = "1.0.229", features = ["derive"] }

@@ -1,64 +1,18 @@
-# Initialization, simulation, and Python analysis
+# dependency_pipeline
 
-**Linux only. Python 3.14+ and an activated environment containing the compatible
-`scientific-workflow[npy]` package are REQUIRED. Cargo does not install Python.**
+A preparation → simulation → NPY → Python analysis graph with declared processed products.
 
-The coordinated patch release is Rust 0.16.1 / Python 0.6.1. Rust 0.16.1
-accepts stable companions `>=0.6,<0.7`; this example consumes the online patches
-pinned in its Cargo manifest and `examples/requirements.txt`.
-
-From the repository root, install the published companion with
-`python -m pip install -r examples/requirements.txt`, then run inside
-`tmux new -s workflow` or `screen -S workflow`:
+Build from the repository root and run the linked application:
 
 ```sh
-cargo run -p workflow-dependency-pipeline
+cargo build -p workflow-dependency-pipeline --locked
+./target/debug/workflow check examples/dependency_pipeline --runner ./target/debug/workflow-dependency-pipeline
+./target/debug/workflow start examples/dependency_pipeline --runner ./target/debug/workflow-dependency-pipeline --wait
 ```
 
-The project uses the required layout:
-
-```text
-wf_configs/
-  study.json
-  parameters.json
-  states/value.json
-scripts/analyze.py
-src/main.rs
-```
-
-The `initialize` unit records its already-complete value once using
-`initial_and_final()`. That recording uses format 8. The simulation selects this
-recording through typed dependencies, decodes `u64` with `with_json_field`, moves
-its payload into a new state, and advances five steps. Its periodic recording
-uses format 7. The standard `$npy` task receives both transitive recordings and
-converts them with gradual admission of up to two shared-budget workers. NPY
-uses format 3.
-
-Simulation initialization rejects a checkpoint value whose sum with the
-requested step count exceeds `u64`. Each step checks both the next count and
-iteration before assigning either, so overflow returns an error with the
-previous state intact in debug and release builds.
-
-Python locates the aggregate batch using `Dependencies.from_env()`, selects
-simulation members using `execution_unit`, and reads a cached whole-series view.
-The summary written into the analysis task's `artifacts/summary.json` contains
-values `[7, 8, 9, 10, 11, 12]` at iterations `[0, 1, 2, 3, 4, 5]`.
-
-If several phases produce the same unit/member, `.one()` reports all matching
-sources. Add `.in_phase("initialize")` or `.task(identity)` to select the intended
-source. Use `.iter()` when all matches are intentional; `.optional()` still
-rejects ambiguity.
-
-Do not rename or relocate required files. External programs use the resolved
-runtime snapshots supplied by Workflow; reading raw source parameters bypasses
-sweep/override resolution. Domain adapters may wrap numeric series, but should
-retain the verified conversion object rather than repeatedly reopening it.
-
-
-The checked-in study explicitly selects `compute.mode = "isolated"` and assigns
-one thread to each execution-unit task within the global two-thread budget.
-The example consumes published Workflow 0.16.1 and the Python 0.6.1 companion
-pinned in `examples/requirements.txt`. Execution requires the dashboard; run
-inside screen/tmux. Disk pauses require freeing space and typing `resume`.
-Leave NPY worker settings unset for the default gradual auto allocation unless
-a lower limit is needed to reserve resources for other work.
+Install the Python companion with the npy extra for conversion/analysis. Study,
+runtime, and parameters are separate under wf_configs/. Runtime defaults select
+headless operation and external /tmp/workflow-examples locations. Copy the input
+folder and adjust runtime locations/budget before deployment. Results are in the
+authoritative storage inventory; input folders stay unchanged. Attach the separate
+workflow-dashboard to the returned socket while the engine is alive.

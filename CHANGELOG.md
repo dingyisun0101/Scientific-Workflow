@@ -1,5 +1,29 @@
 # Changelog
 
+## Rust 0.17.0 — 2026-11-28 / Python 0.7.0 — source companion
+
+- Fully breaking schema-2 studies split science, runtime policy and parameters;
+  explicit headless/dashboard interfaces replace terminal-dependent execution.
+- Detached engines publish durable facts and versioned socket control; the
+  independent dashboard can attach/detach without owning execution.
+- Strictly serial campaigns preserve each study budget; task-result v3 commits
+  support compatible sibling recovery, including source workspace loss.
+- Capture and execute frozen software, Python environments and declared inputs;
+  UTC identities stay independent of scientific seed/group streams.
+- Verified filesystem, HTTPS Object API and native Drive share Rust/Python artifact
+  streaming, bounded materialization, backpressure and external credential profiles.
+- Standard sealing verifies retained reproduction/processed products, protects
+  consumers/shared publications and journals raw removal; optional replay applies
+  captured study-owned comparisons and tolerances.
+- Refresh every direct dependency and compatible transitive resolution; migrate
+  Reqwest to 0.13.5 (explicit form/query/rustls), the native bridge to PyO3 0.30.1,
+  and macros 0.2.2 to Syn 3.0.10. Qualify NumPy 2.5.5, threadpoolctl 3.8.0 and
+  Maturin 1.16.0; update the official CI actions.
+- Publish the independent protocol/client/controller/dashboard 0.1.0 crates.
+  Python remains a coordinated source companion; no PyPI release is included.
+- Coordinate migration, agent guidance, examples, protocols, qualification and CI.
+  Scientific state/observation and recording v7/v8 readers remain supported.
+
 ## Rust 0.16.1 / Python 0.6.1 — 2026-10-07
 
 - Accept stable compatible Python companion patches `>=0.6,<0.7` for standard

@@ -62,12 +62,16 @@ struct Phase {
 }
 #[derive(Deserialize)]
 struct Task {
+    #[serde(default)]
+    artifacts: Option<crate::artifact::ArtifactLocator>,
     identity: String,
     output_directory: PathBuf,
     workload: Value,
 }
 #[derive(Deserialize)]
 struct Member {
+    #[serde(default)]
+    artifacts: Option<crate::artifact::ArtifactLocator>,
     identity: String,
     final_iteration: u64,
     output_directory: PathBuf,
@@ -84,6 +88,8 @@ struct Program {
 }
 #[derive(Deserialize)]
 struct Npy {
+    #[serde(default)]
+    artifacts: Option<crate::artifact::ArtifactLocator>,
     processed_directory: PathBuf,
 }
 
@@ -147,6 +153,7 @@ impl Dependencies {
                                 execution_unit: unit.execution_unit.clone(),
                                 member: member.identity,
                                 final_iteration: member.final_iteration,
+                                artifacts: member.artifacts,
                                 directory: member.output_directory,
                             });
                         }
@@ -164,6 +171,7 @@ impl Dependencies {
                         }
                         result.programs.push(ProgramDependency {
                             source,
+                            artifacts: task.artifacts,
                             directory: task.output_directory.join("artifacts"),
                             executable: program.executable,
                             python_script: program.python_script,
@@ -174,6 +182,7 @@ impl Dependencies {
                         path(&npy.processed_directory)?;
                         result.npy_batches.push(NpyDependency {
                             source,
+                            artifacts: npy.artifacts,
                             directory: npy.processed_directory,
                         });
                     }
@@ -364,6 +373,7 @@ impl Selection<'_, RecordingDependency> {
 /// A completed member recording.
 #[derive(Clone, Debug)]
 pub struct RecordingDependency {
+    artifacts: Option<crate::artifact::ArtifactLocator>,
     source: Source,
     execution_unit: String,
     member: String,
@@ -371,6 +381,18 @@ pub struct RecordingDependency {
     directory: PathBuf,
 }
 impl RecordingDependency {
+    /// Opens the committed result as a portable verified artifact selection.
+    pub fn artifacts(&self) -> std::io::Result<crate::artifact::ArtifactSet> {
+        self.artifacts
+            .as_ref()
+            .ok_or_else(|| {
+                std::io::Error::other(
+                    "this snapshot contains only an explicit local workspace view",
+                )
+            })?
+            .open()
+    }
+
     /// Declared phase key.
     pub fn phase(&self) -> &str {
         &self.source.phase
@@ -412,12 +434,25 @@ impl Dependency for RecordingDependency {
 /// A completed external executable or Python task.
 #[derive(Clone, Debug)]
 pub struct ProgramDependency {
+    artifacts: Option<crate::artifact::ArtifactLocator>,
     source: Source,
     directory: PathBuf,
     executable: PathBuf,
     python_script: Option<PathBuf>,
 }
 impl ProgramDependency {
+    /// Opens the committed result as a portable verified artifact selection.
+    pub fn artifacts(&self) -> std::io::Result<crate::artifact::ArtifactSet> {
+        self.artifacts
+            .as_ref()
+            .ok_or_else(|| {
+                std::io::Error::other(
+                    "this snapshot contains only an explicit local workspace view",
+                )
+            })?
+            .open()
+    }
+
     /// Declared phase key.
     pub fn phase(&self) -> &str {
         &self.source.phase
@@ -455,10 +490,23 @@ impl Dependency for ProgramDependency {
 /// An aggregate converted NPY batch.
 #[derive(Clone, Debug)]
 pub struct NpyDependency {
+    artifacts: Option<crate::artifact::ArtifactLocator>,
     source: Source,
     directory: PathBuf,
 }
 impl NpyDependency {
+    /// Opens the committed result as a portable verified artifact selection.
+    pub fn artifacts(&self) -> std::io::Result<crate::artifact::ArtifactSet> {
+        self.artifacts
+            .as_ref()
+            .ok_or_else(|| {
+                std::io::Error::other(
+                    "this snapshot contains only an explicit local workspace view",
+                )
+            })?
+            .open()
+    }
+
     /// Declared phase key.
     pub fn phase(&self) -> &str {
         &self.source.phase

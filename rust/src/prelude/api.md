@@ -1,6 +1,6 @@
 # Prelude API
 
-This guide documents the `scientific-workflow` 0.16.0 subsystem contract.
+This guide documents the `scientific-workflow` 0.17.0 subsystem contract.
 
 `scientific_workflow::prelude::*` is the single ordinary execution-unit
 authoring import. It owns no behavior and importing it performs no IO,
@@ -30,9 +30,9 @@ module roots:
 use scientific_workflow::persistence::{
     JsonPayloadDecoderRegistry, StoredStateSeriesReader,
 };
-use scientific_workflow::runtime::execute;
+use scientific_workflow::{start, RunHandle};
 use scientific_workflow::state::StateFieldSchema;
-use scientific_workflow::study::Study;
+use scientific_workflow::study::StudyPlan;
 ```
 
 ## Example
@@ -96,7 +96,6 @@ implementation details. Public ownership is defined by the crate root or the
 symbol's module root, never by its prelude path.
 
 
-`run` recognizes the process flag `--clean` before an optional `--` delimiter.
-It validates first, then clears the standard output directory with exclusive
-project ownership. Embedding with `runtime::execute` does not read CLI flags.
-See Runtime's API guide for cleanup protections and failure behavior.
+`run` starts a detached engine after validation and capture. Explicit interface
+selects headless/dashboard, and --wait waits for actual completion. Public start
+returns RunHandle; all live inspection/control goes through its socket client.

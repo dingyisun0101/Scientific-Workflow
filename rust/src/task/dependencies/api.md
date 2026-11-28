@@ -87,3 +87,12 @@ and sibling `workflow-config.json` / `workflow-inputs.json` evidence. Both snaps
 byte digests and any current program-v2/receipt-v2 references must agree; malformed
 or changed evidence returns an error before publishing a selection. `from_json`
 remains a pure structural constructor and does not claim filesystem verification.
+
+
+## Portable artifact selections
+
+Dependencies may carry ArtifactLocator {storage, run_id, prefix}. Program/member/NPY
+views expose artifacts() to open a verified ArtifactSet. Prefer it for remote data;
+retain local materialization leases through path-based tools and mmap consumers.
+Absolute local directory views describe a working execution and are not portable
+storage identifiers. Task-result v3 anchors establish current recovery compatibility.

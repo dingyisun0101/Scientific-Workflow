@@ -131,7 +131,7 @@ impl TaskInputSnapshots {
     fn validate_authority(&self) -> Result<(), PersistenceError> {
         for (name, format) in [
             ("program.json", "scientific-workflow-program-v2"),
-            ("workflow-result.json", "scientific-workflow-task-result.v2"),
+            ("workflow-result.json", "scientific-workflow-task-result.v3"),
         ] {
             let path = self.directory.join(name);
             if !path.exists() {

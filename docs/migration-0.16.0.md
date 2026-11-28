@@ -1,3 +1,6 @@
+> Historical version-specific migration. For the current breaking generation,
+> follow [migration.md](migration.md). This document does not define current runtime behavior.
+
 # Rust 0.16.0 / Python 0.6.0 migration
 
 This release supersedes Rust 0.15.x / Python 0.5.x. Scientific execution-unit

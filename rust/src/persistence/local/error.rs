@@ -261,7 +261,7 @@ pub enum PersistenceError {
     // Filesystem and JSON mechanics
     // ---------------------------------------------------------------------
     /// A filesystem operation failed.
-    #[error("failed to {operation} at `{path}`")]
+    #[error("failed to {operation} at `{path}`: {source}")]
     Io {
         /// Stable action description such as `create chunk` or `sync metadata`.
         operation: &'static str,

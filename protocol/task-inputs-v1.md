@@ -44,7 +44,7 @@ snapshot and has no immutable snapshot checksum.
 ## Program metadata and receipts
 
 Program metadata uses `scientific-workflow-program-v2`. Completed-task receipts
-use `scientific-workflow-task-result.v2`. Both carry required `inputs` with
+use `scientific-workflow-task-result.v3`. Both carry required `inputs` with
 the same `config` and `dependencies` descriptors as the input manifest.
 These authorities MUST agree with the manifest and original in-memory
 references while a task is running. Snapshot files are never rewritten to make

@@ -1,10 +1,10 @@
 //! Effect-free compilation of project declarations into executable scientific intent.
 //!
-//! Config remains the sole parser. Study composes its immutable output with
+//! Config remains the sole parser. StudyPlan composes its immutable output with
 //! the retained central Config snapshot, compiled execution unit registrations,
 //! already-resolved program/Python tasks, state semantics, deterministic
 //! identities, phase organization, inferred operational plans, and complete
-//! preflight. Runtime consumes a finished [`Study`] and never
+//! preflight. Runtime consumes a finished [`StudyPlan`] and never
 //! reinterprets project JSON.
 
 mod compilation;
@@ -18,6 +18,6 @@ mod study_workflow_tests;
 pub use error::StudyError;
 pub use plan::{
     PhasePlanSummary, PlanComputeMode, PlanFailurePolicy, PlanReplicateScheduling, PlanSummary,
-    PlannedTaskKind, Study, TaskPlanSummary,
+    PlannedTaskKind, StudyPlan, TaskPlanSummary,
 };
 pub(crate) use plan::{StudyPhase, StudyTask};

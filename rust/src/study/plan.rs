@@ -19,11 +19,11 @@ use super::error::StudyError;
 
 /// A complete immutable and effect-free execution declaration.
 #[derive(Clone)]
-pub struct Study {
+pub struct StudyPlan {
     inner: Arc<StudyInner>,
 }
 
-impl Study {
+impl StudyPlan {
     /// Loads project declarations and binds all linked `#[execution_unit]` registrations.
     ///
     /// This performs complete preflight without creating output or initializing
@@ -37,7 +37,7 @@ impl Study {
     pub(crate) fn from_parts(project: ProjectSpecification, phases: Box<[StudyPhase]>) -> Self {
         let project_root = project.project_root().to_path_buf();
         let config = project.config().clone();
-        let output_root = project_root.join("output");
+        let output_root = project.config().runtime().workspace.root.join("executions");
         let manifest: StudyManifest = project.manifest().clone();
         let workflow_schema = manifest.workflow_schema();
         let threads = manifest.threads();
@@ -51,6 +51,8 @@ impl Study {
         );
         Self {
             inner: Arc::new(StudyInner {
+                reproduction: manifest.reproduction().clone(),
+                verification: manifest.verification().cloned(),
                 disk_pause_at: manifest.disk_pause_at(),
                 active_phases: manifest.active_phases().into(),
                 reuse_from: manifest.reuse_from().map(Path::to_path_buf),
@@ -74,7 +76,7 @@ impl Study {
         &self.inner.project_root
     }
 
-    /// Returns the inferred output root, `<project-root>/output`.
+    /// Returns the planned disposable workspace execution root; authoritative data uses run artifacts.
     pub fn output_root(&self) -> &Path {
         &self.inner.output_root
     }
@@ -82,6 +84,27 @@ impl Study {
     /// Returns the required study-wide global compute budget.
     pub fn threads(&self) -> usize {
         self.inner.threads
+    }
+
+    pub(crate) fn with_recovery(mut self, path: PathBuf) -> Self {
+        Arc::make_mut(&mut self.inner).reuse_from = Some(path);
+        self
+    }
+
+    pub(crate) fn verify_capture(&self, path: &Path) -> Result<(), crate::config::ConfigError> {
+        self.inner.config.verify_capture(path)
+    }
+
+    pub(crate) fn verification(&self) -> Option<&crate::config::VerificationSpecification> {
+        self.inner.verification.as_ref()
+    }
+
+    pub(crate) fn reproduction(&self) -> &crate::config::ReproductionSpecification {
+        &self.inner.reproduction
+    }
+
+    pub(crate) fn runtime_settings(&self) -> &crate::config::RuntimeSettings {
+        self.inner.config.runtime()
     }
 
     pub(crate) fn disk_pause_at(&self) -> Option<f64> {
@@ -94,7 +117,7 @@ impl Study {
 
     /// Returns a read-only view of the fully compiled deterministic plan.
     ///
-    /// The view borrows this Study and exposes planning facts only. It does not
+    /// The view borrows this StudyPlan and exposes planning facts only. It does not
     /// expose constants payloads, executable task handles, or mutable policy.
     pub fn plan_summary(&self) -> PlanSummary<'_> {
         PlanSummary { study: self }
@@ -137,10 +160,10 @@ impl Study {
     }
 }
 
-impl std::fmt::Debug for Study {
+impl std::fmt::Debug for StudyPlan {
     fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         formatter
-            .debug_struct("Study")
+            .debug_struct("StudyPlan")
             .field("project_root", &self.project_root())
             .field("output_root", &self.output_root())
             .field("threads", &self.threads())
@@ -152,7 +175,10 @@ impl std::fmt::Debug for Study {
     }
 }
 
+#[derive(Clone)]
 struct StudyInner {
+    verification: Option<crate::config::VerificationSpecification>,
+    reproduction: crate::config::ReproductionSpecification,
     disk_pause_at: Option<f64>,
     active_phases: Box<[usize]>,
     reuse_from: Option<PathBuf>,
@@ -169,10 +195,10 @@ struct StudyInner {
     persistence_plan: PersistencePlan,
 }
 
-/// A read-only view of one fully compiled [`Study`].
+/// A read-only view of one fully compiled [`StudyPlan`].
 #[derive(Clone, Copy)]
 pub struct PlanSummary<'a> {
-    study: &'a Study,
+    study: &'a StudyPlan,
 }
 
 impl std::fmt::Debug for PlanSummary<'_> {
@@ -527,6 +553,7 @@ impl StudyPhase {
 /// One generic execution-unit or program task compiled from project configuration.
 #[derive(Clone)]
 pub(crate) struct StudyTask {
+    pub(crate) artifacts: crate::artifact::ArtifactDeclarations,
     pub(crate) active: bool,
     pub(crate) identity: Box<str>,
     pub(crate) label: Box<str>,
@@ -594,6 +621,10 @@ impl StudyTask {
 
     pub(crate) fn execution_unit_provenance(&self) -> Option<ExecutionUnitTaskProvenance<'_>> {
         self.task.execution_unit_provenance()
+    }
+
+    pub(crate) fn program_declaration(&self) -> Option<&crate::config::ResolvedProgramTask> {
+        self.task.program()
     }
 
     pub(crate) fn program_path(&self) -> Option<&Path> {

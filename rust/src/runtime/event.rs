@@ -3,7 +3,8 @@
 use std::path::Path;
 
 /// One borrowed lifecycle or progress fact published synchronously by Runtime.
-#[derive(Debug)]
+#[derive(Debug, serde::Serialize)]
+#[serde(tag = "type", rename_all = "snake_case")]
 pub(crate) enum RuntimeEvent<'a> {
     ThreadAllocations {
         allocations: &'a [(u64, Box<str>, usize)],

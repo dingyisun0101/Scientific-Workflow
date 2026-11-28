@@ -9,7 +9,9 @@ mod unix {
     use serde_json::{Value, json};
 
     fn run(project: &Path) -> Result<crate::runtime::RunSummary, crate::runtime::RuntimeError> {
-        crate::runtime::runtime_workflow_tests::execute(crate::study::Study::load(project).unwrap())
+        crate::runtime::runtime_workflow_tests::execute(
+            crate::study::StudyPlan::load(project).unwrap(),
+        )
     }
 
     struct Project(PathBuf);
@@ -27,6 +29,14 @@ mod unix {
         }
 
         fn write(&self, name: &str, value: &Value) {
+            if name == "study.json" {
+                crate::test_support::write_fixture(
+                    self.0.join("wf_configs").join(name),
+                    serde_json::to_vec_pretty(value).unwrap(),
+                )
+                .unwrap();
+                return;
+            }
             fs::write(
                 self.0.join("wf_configs").join(name),
                 serde_json::to_vec_pretty(value).unwrap(),
@@ -42,7 +52,7 @@ mod unix {
     }
 
     fn executions(project: &Path) -> Vec<PathBuf> {
-        fs::read_dir(project.join("output"))
+        fs::read_dir(project.with_extension("work").join("executions"))
             .unwrap()
             .map(|entry| entry.unwrap().path())
             .collect()
@@ -52,7 +62,7 @@ mod unix {
     fn changed_npy_filters_allow_chained_upstream_reuse_but_not_changed_science() {
         let project = Project::new();
         let mut study = json!({
-            "workflow_schema": 1,
+            "workflow_schema": 2,
             "active_phases": [0],
             "threads": 2,
             "compute": {"mode": "auto"},

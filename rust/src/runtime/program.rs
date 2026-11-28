@@ -25,29 +25,17 @@ fn spawn(command: &mut Command) -> std::io::Result<ProcessTree> {
         .lock()
         .unwrap_or_else(std::sync::PoisonError::into_inner);
     let child = command.spawn()?;
+    let guard = match crate::workspace::ProcessGuard::new(child.id()) {
+        Ok(guard) => guard,
+        Err(error) => {
+            let mut child = child;
+            let _ = child.kill();
+            let _ = child.wait();
+            return Err(error);
+        }
+    };
     groups.push(child.id());
-    Ok(ProcessTree(child, false, false))
-}
-
-pub(crate) fn force_exit() -> ! {
-    let groups = PROCESS_GROUPS
-        .lock()
-        .unwrap_or_else(std::sync::PoisonError::into_inner);
-    #[cfg(unix)]
-    for &pid in groups.iter() {
-        // SAFETY: only groups created and retained by this runtime are registered.
-        unsafe {
-            libc::kill(-(pid as i32), libc::SIGKILL);
-        }
-    }
-    #[cfg(unix)]
-    for &pid in groups.iter() {
-        // SAFETY: these are our direct children; another supervisor may have reaped them.
-        unsafe {
-            libc::waitpid(pid as i32, std::ptr::null_mut(), 0);
-        }
-    }
-    std::process::exit(130)
+    Ok(ProcessTree(child, false, false, guard))
 }
 
 pub(super) fn execute(
@@ -61,6 +49,19 @@ pub(super) fn execute(
     {
         use std::os::unix::process::CommandExt;
         command.process_group(0);
+        let parent = std::process::id() as libc::pid_t;
+        // SAFETY: the child hook uses only async-signal-safe Linux syscalls.
+        unsafe {
+            command.pre_exec(move || {
+                if libc::prctl(libc::PR_SET_PDEATHSIG, libc::SIGKILL) < 0 {
+                    return Err(std::io::Error::last_os_error());
+                }
+                if libc::getppid() != parent {
+                    libc::_exit(1);
+                }
+                Ok(())
+            });
+        }
     }
     let control = presentation.control();
     let control_path = persistence
@@ -111,6 +112,7 @@ pub(super) fn execute(
         loop {
             if last_input_check.elapsed() >= Duration::from_secs(1) {
                 persistence.validate_inputs()?;
+                crate::workspace::check_capacity()?;
                 last_input_check = Instant::now();
             }
             if cancellation.load(Ordering::Acquire) || control.cancelled() {
@@ -141,7 +143,7 @@ pub(super) fn execute(
                 }
             } else {
                 // Disk pressure must also stop writers without cooperative IPC.
-                let paused = control.disk_paused();
+                let paused = control.paused();
                 child.suspend(paused)?;
                 if paused {
                     parked.get_or_insert_with(|| control.parked());
@@ -194,7 +196,12 @@ pub(super) fn execute(
     }
 }
 
-struct ProcessTree(Child, bool, bool);
+struct ProcessTree(
+    Child,
+    bool,
+    bool,
+    #[allow(dead_code)] crate::workspace::ProcessGuard,
+);
 impl ProcessTree {
     fn suspend(&mut self, paused: bool) -> std::io::Result<()> {
         if self.2 == paused {
@@ -430,7 +437,7 @@ fn publish_progress(p: &TaskPresentation, event: Event) {
     }
 }
 
-const PYTHON_COMPANION_VERSION_GUARD: &str = "import re\nworkflow_version = scientific_workflow.__version__\nif not isinstance(workflow_version, str) or re.fullmatch(r'0\\.6\\.(?:0|[1-9][0-9]*)', workflow_version, flags=re.ASCII) is None: raise RuntimeError(f'install stable scientific-workflow[npy]>=0.6,<0.7; found {workflow_version!r}')";
+const PYTHON_COMPANION_VERSION_GUARD: &str = "import re\nworkflow_version = scientific_workflow.__version__\nif not isinstance(workflow_version, str) or re.fullmatch(r'0\\.7\\.(?:0|[1-9][0-9]*)', workflow_version, flags=re.ASCII) is None: raise RuntimeError(f'install stable scientific-workflow[npy]>=0.7,<0.8; found {workflow_version!r}')";
 
 /// One private prerequisite probe shared by conversion launch and completed NPY reuse.
 pub(super) fn python_prerequisite_probe() -> String {
@@ -439,7 +446,9 @@ pub(super) fn python_prerequisite_probe() -> String {
     )
 }
 
-pub(super) fn check_prerequisites(study: &crate::study::Study) -> Result<(), super::RuntimeError> {
+pub(crate) fn check_prerequisites(
+    study: &crate::study::StudyPlan,
+) -> Result<(), super::RuntimeError> {
     let interpreters = study
         .phase_order()
         .iter()
@@ -448,11 +457,18 @@ pub(super) fn check_prerequisites(study: &crate::study::Study) -> Result<(), sup
         .flat_map(|(_, &position)| study.phases()[position].tasks())
         .filter(|task| task.is_active())
         .filter(|t| t.is_npy())
-        .filter_map(|t| t.program_path())
-        .collect::<std::collections::BTreeSet<_>>();
-    for interpreter in interpreters {
+        .filter_map(|t| t.program_declaration())
+        .collect::<Vec<_>>();
+    for program in interpreters {
+        let interpreter = program.program();
         let probe = python_prerequisite_probe();
         let output = Command::new(interpreter)
+            .envs(program.environment())
+            .args(if program.environment().is_empty() {
+                vec![]
+            } else {
+                vec!["-S"]
+            })
             .arg("-c")
             .arg(probe)
             .output()
@@ -479,17 +495,17 @@ mod tests {
             "import json, sys, types\nscientific_workflow = types.SimpleNamespace(__version__=json.loads(sys.argv[1]))\n{PYTHON_COMPANION_VERSION_GUARD}"
         );
         for (version, accepted) in [
-            (serde_json::json!("0.6.0"), true),
-            (serde_json::json!("0.6.1"), true),
-            (serde_json::json!("0.6.25"), true),
+            (serde_json::json!("0.7.0"), true),
+            (serde_json::json!("0.7.1"), true),
+            (serde_json::json!("0.7.25"), true),
             (serde_json::json!("0.5.99"), false),
-            (serde_json::json!("0.7.0"), false),
+            (serde_json::json!("0.8.0"), false),
             (serde_json::json!("0.6"), false),
-            (serde_json::json!("0.6.1rc1"), false),
-            (serde_json::json!("0.6.1.dev1"), false),
-            (serde_json::json!("0.6.01"), false),
-            (serde_json::json!("0.6.\u{0661}"), false),
-            (serde_json::json!("0.6.1+local"), false),
+            (serde_json::json!("0.7.1rc1"), false),
+            (serde_json::json!("0.7.1.dev1"), false),
+            (serde_json::json!("0.7.01"), false),
+            (serde_json::json!("0.7.\u{0661}"), false),
+            (serde_json::json!("0.7.1+local"), false),
             (serde_json::Value::Null, false),
             (serde_json::json!(6), false),
         ] {

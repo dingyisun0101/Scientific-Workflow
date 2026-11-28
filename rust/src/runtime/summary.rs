@@ -164,3 +164,9 @@ impl TaskRunSummary {
         self.configuration
     }
 }
+
+impl RunSummary {
+    pub(crate) fn report(&self) -> serde_json::Value {
+        serde_json::json!({"output_directory":self.output_directory(),"replicates":self.replicates().iter().map(|replicate|serde_json::json!({"index":replicate.index(),"output_directory":replicate.output_directory(),"phases":replicate.phases().iter().map(|phase|serde_json::json!({"name":phase.name(),"reused":phase.was_reused(),"tasks":phase.tasks().iter().map(|task|serde_json::json!({"identity":task.identity(),"configuration":task.configuration(),"output_directory":task.output_directory(),"artifacts":crate::workspace::locator_for(task.output_directory()),"workload":super::execution::dependency_workload(task.kind())})).collect::<Vec<_>>()})).collect::<Vec<_>>()})).collect::<Vec<_>>()})
+    }
+}

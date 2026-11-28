@@ -4,7 +4,7 @@ import unittest
 from pathlib import Path
 from snapshot_fixture import seal_inputs
 from scientific_workflow.dependencies import Dependencies, DependencyError, AmbiguousDependencyError
-from scientific_workflow.project import parameters, study_path, ProjectLayoutError
+from scientific_workflow.context import parameters, study_path, TaskContextError
 
 
 class UtilitiesTests(unittest.TestCase):
@@ -28,8 +28,8 @@ class UtilitiesTests(unittest.TestCase):
             snapshot.write_text(json.dumps({"config": {"parameters.json": {"analysis": {"bins": 3}}}}))
             seal_inputs(root)
             self.assertEqual(parameters("analysis", snapshot=snapshot), {"bins": 3})
-            with self.assertRaisesRegex(ProjectLayoutError, "wf_configs/study.json"): study_path(root)
-            with self.assertRaisesRegex(ProjectLayoutError, "missing"): parameters("missing", snapshot=snapshot)
+            with self.assertRaisesRegex(TaskContextError, "wf_configs/study.json"): study_path(root)
+            with self.assertRaisesRegex(TaskContextError, "missing"): parameters("missing", snapshot=snapshot)
 
 class SnapshotIntegrityTests(unittest.TestCase):
     def test_either_captured_file_change_fails_both_accessors(self):
@@ -38,14 +38,14 @@ class SnapshotIntegrityTests(unittest.TestCase):
                 root = Path(temporary)
                 seal_inputs(root)
                 (root / name).write_bytes((root / name).read_bytes() + b"\n")
-                with self.assertRaisesRegex(ProjectLayoutError, "checksum mismatch"):
+                with self.assertRaisesRegex(TaskContextError, "checksum mismatch"):
                     parameters(snapshot=root / "workflow-config.json")
                 with self.assertRaisesRegex(DependencyError, "checksum mismatch"):
                     Dependencies.load(root / "workflow-dependencies.json")
 
     def test_current_program_and_receipt_anchors_are_required_when_present(self):
         for name, current, old in (("program.json", "scientific-workflow-program-v2", "scientific-workflow-program-v1"),
-                                  ("workflow-result.json", "scientific-workflow-task-result.v2", "scientific-workflow-task-result.v1")):
+                                  ("workflow-result.json", "scientific-workflow-task-result.v3", "scientific-workflow-task-result.v1")):
             with self.subTest(name=name), tempfile.TemporaryDirectory() as temporary:
                 root = Path(temporary)
                 refs = seal_inputs(root)
@@ -54,7 +54,7 @@ class SnapshotIntegrityTests(unittest.TestCase):
                 self.assertEqual(parameters(snapshot=root / "workflow-config.json"), {})
                 self.assertEqual(tuple(Dependencies.load(root / "workflow-dependencies.json").recordings()), ())
                 anchor.write_text(json.dumps({"format": old, "inputs": refs}))
-                with self.assertRaises(ProjectLayoutError):
+                with self.assertRaises(TaskContextError):
                     parameters(snapshot=root / "workflow-config.json")
                 anchor.write_text(json.dumps({"format": current}))
                 with self.assertRaises(DependencyError):
@@ -68,7 +68,7 @@ class SnapshotIntegrityTests(unittest.TestCase):
             config = root / "workflow-config.json"
             config.write_text(json.dumps({"config": {"parameters.json": {"changed": True}}}))
             seal_inputs(root)
-            with self.assertRaisesRegex(ProjectLayoutError, "descriptors differ"):
+            with self.assertRaisesRegex(TaskContextError, "descriptors differ"):
                 parameters(snapshot=config)
 
     def test_missing_malformed_and_escaping_snapshot_evidence_is_rejected(self):
@@ -86,7 +86,7 @@ class SnapshotIntegrityTests(unittest.TestCase):
                     elif mutation == "checksum": value["config"]["checksum"] = "sha256:abc"
                     else: value["config"]["path"] = "../workflow-config.json"
                     metadata.write_text(json.dumps(value))
-                with self.assertRaises(ProjectLayoutError):
+                with self.assertRaises(TaskContextError):
                     parameters(snapshot=root / "workflow-config.json")
                 with self.assertRaises(DependencyError):
                     Dependencies.load(root / "workflow-dependencies.json")

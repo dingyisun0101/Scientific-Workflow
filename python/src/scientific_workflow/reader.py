@@ -322,10 +322,12 @@ class RecordingReader:
         directory: str | Path,
         decoders: Mapping[str, Decoder] | None = None,
     ) -> None:
-        self._root = Path(directory)
+        from .artifacts import ArtifactSet
+        self._artifacts = directory if isinstance(directory, ArtifactSet) else None
+        self._root = Path(directory.prefix) if self._artifacts else Path(directory)
         self._metadata_path = self._root / METADATA_FILE
         try:
-            data = self._metadata_path.read_bytes()
+            data = b"".join(self._artifacts.artifact(METADATA_FILE).chunks()) if self._artifacts else self._metadata_path.read_bytes()
         except OSError as error:
             raise MetadataError(f"cannot read {self._metadata_path}: {error}") from error
         self._metadata = _validate_metadata(
@@ -335,8 +337,8 @@ class RecordingReader:
         self._streams = {stream["name"]: stream for stream in self._metadata["streams"]}
 
     @property
-    def directory(self) -> Path:
-        return self._root
+    def directory(self) -> Path | None:
+        return None if self._artifacts else self._root
 
     @property
     def format_version(self) -> int:
@@ -441,9 +443,21 @@ class RecordingReader:
         self, declaration: dict[str, Any], chunk: dict[str, Any]
     ) -> bytes:
         path = self._root / declaration["directory"] / chunk["file"]
+        if self._artifacts:
+            relative = declaration["directory"] + "/" + chunk["file"]
+            data = b"".join(self._artifacts.artifact(relative).chunks())
+            if len(data) != chunk["bytes"] or hashlib.sha256(data).hexdigest() != chunk["checksum"].split(":", 1)[1]:
+                raise IntegrityError(f"artifact chunk descriptor differs: {path}")
+            return data
         try:
             stat = path.stat()
         except FileNotFoundError as error:
+            if path.with_suffix(".wf-object").is_file():
+                from .artifacts import read_spooled_chunk
+                data = read_spooled_chunk(path)
+                if len(data) != chunk["bytes"] or hashlib.sha256(data).hexdigest() != chunk["checksum"].split(":", 1)[1]:
+                    raise IntegrityError(f"remote chunk verification differs: {path}")
+                return data
             raise IntegrityError(f"missing chunk {path}") from error
         except OSError as error:
             raise IntegrityError(f"cannot inspect chunk {path}: {error}") from error

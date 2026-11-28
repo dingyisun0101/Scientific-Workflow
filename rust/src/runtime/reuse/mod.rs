@@ -7,7 +7,7 @@ use serde::Deserialize;
 
 mod receipt;
 
-use crate::study::{Study, StudyPhase};
+use crate::study::{StudyPhase, StudyPlan};
 use receipt::TaskReuseExpectation;
 
 use super::RuntimeError;
@@ -16,7 +16,7 @@ use super::summary::{MemberRunSummary, PhaseRunSummary, TaskRunKind, TaskRunSumm
 
 pub(super) type ReusedPhases = BTreeMap<(u64, usize), PhaseRunSummary>;
 
-fn ancestors<'a>(phase: &'a StudyPhase, study: &'a Study, found: &mut HashSet<&'a str>) {
+fn ancestors<'a>(phase: &'a StudyPhase, study: &'a StudyPlan, found: &mut HashSet<&'a str>) {
     for name in phase.dependencies() {
         if found.insert(name) {
             let dependency = study
@@ -29,7 +29,7 @@ fn ancestors<'a>(phase: &'a StudyPhase, study: &'a Study, found: &mut HashSet<&'
     }
 }
 
-pub(super) fn prepare(study: &Study) -> Result<ReusedPhases, RuntimeError> {
+pub(super) fn prepare(study: &StudyPlan) -> Result<ReusedPhases, RuntimeError> {
     let mut needed = HashSet::new();
     let active = study
         .phase_order()
@@ -103,6 +103,7 @@ pub(super) fn prepare(study: &Study) -> Result<ReusedPhases, RuntimeError> {
                     state: provenance.as_ref().map(|p| p.state()),
                     parameter_ordinal: provenance.as_ref().map(|p| p.parameter_ordinal()),
                     parameters,
+                    python_environment: task.program_declaration().map(|p| p.environment()),
                     npy_filter_is_input,
                     kind: if task.is_npy() {
                         "npy"
@@ -140,30 +141,42 @@ pub(super) fn prepare(study: &Study) -> Result<ReusedPhases, RuntimeError> {
     Ok(reused)
 }
 
-pub(super) fn persist_phase(
-    phase: &StudyPhase,
-    summary: &PhaseRunSummary,
+pub(super) fn persist_task(
+    task: &crate::study::StudyTask,
+    result: &TaskRunSummary,
     replicate: &Path,
 ) -> Result<(), RuntimeError> {
-    for (task, result) in phase
-        .tasks()
-        .iter()
-        .filter(|task| task.is_active())
-        .zip(summary.tasks())
-    {
-        let directory = replicate.join(format!("task-{:06}", task.output_ordinal()));
-        receipt::write_result(
-            &directory,
-            task.identity(),
-            task.configuration(),
-            result.output_directory(),
-            dependency_workload(result.kind()),
-        )
-        .map_err(|source| RuntimeError::Task {
-            task: task.identity().to_owned(),
-            source,
-        })?;
-    }
+    let directory = replicate.join(format!("task-{:06}", task.output_ordinal()));
+    let processed = match result.kind() {
+        TaskRunKind::Npy {
+            processed_directory,
+            ..
+        } => Some(processed_directory.as_path()),
+        _ => None,
+    };
+    crate::workspace::commit_task(result.output_directory(), processed, &task.artifacts).map_err(
+        |source| RuntimeError::Task {
+            task: task.identity().into(),
+            source: Box::new(source),
+        },
+    )?;
+    receipt::write_result(
+        &directory,
+        task.identity(),
+        task.configuration(),
+        result.output_directory(),
+        dependency_workload(result.kind()),
+    )
+    .map_err(|source| RuntimeError::Task {
+        task: task.identity().into(),
+        source,
+    })?;
+    crate::workspace::commit_task(&directory, processed, &task.artifacts).map_err(|source| {
+        RuntimeError::Task {
+            task: task.identity().into(),
+            source: Box::new(source),
+        }
+    })?;
     Ok(())
 }
 
@@ -232,4 +245,94 @@ impl From<StoredWorkload> for TaskRunKind {
             },
         }
     }
+}
+
+/// Reuse is decided per completed task, even when its former phase failed.
+/// Incompatible or incomplete active tasks restart in the new execution.
+pub(super) fn recover_task(
+    study: &StudyPlan,
+    phase: &StudyPhase,
+    task: &crate::study::StudyTask,
+    replicate: u64,
+) -> Option<TaskRunSummary> {
+    let source = study.reuse_from()?;
+    let path = source.join(format!(
+        "replicate-{replicate:06}/task-{:06}",
+        task.output_ordinal()
+    ));
+    let snapshot = task.config_snapshot();
+    let provenance = task.execution_unit_provenance();
+    let mut parameters = snapshot.parameters().clone();
+    if let Some(p) = &provenance {
+        parameters[p.execution_unit()] = p.constants().clone();
+    }
+    let mut predecessors = HashSet::new();
+    ancestors(phase, study, &mut predecessors);
+    let expected = TaskReuseExpectation {
+        identity: task.identity(),
+        configuration: task.configuration(),
+        snapshot: snapshot.bytes(),
+        execution_unit: task.execution_unit(),
+        executable: task.program_path(),
+        python_script: task.python_script(),
+        constants: provenance.as_ref().map(|p| p.constants()),
+        state: provenance.as_ref().map(|p| p.state()),
+        parameter_ordinal: provenance.as_ref().map(|p| p.parameter_ordinal()),
+        parameters,
+        kind: if task.is_npy() {
+            "npy"
+        } else {
+            task.kind_name()
+        },
+        python_environment: task.program_declaration().map(|p| p.environment()),
+        npy_filter_is_input: phase.name() == "$npy" || predecessors.contains("$npy"),
+    };
+    let result = receipt::load_result(&path, &expected).ok()?;
+    let workload: StoredWorkload = serde_json::from_value(result.workload).ok()?;
+    Some(TaskRunSummary {
+        identity: result.identity,
+        configuration: result.configuration,
+        output_directory: result.output_directory,
+        kind: workload.into(),
+    })
+}
+
+pub(super) fn persist_reused_phase(
+    phase: &StudyPhase,
+    summary: &PhaseRunSummary,
+    replicate: &Path,
+) -> Result<(), RuntimeError> {
+    for (task, result) in phase
+        .tasks()
+        .iter()
+        .filter(|t| t.is_active())
+        .zip(summary.tasks())
+    {
+        persist_reused_task(task, result, replicate)?;
+    }
+    Ok(())
+}
+pub(super) fn persist_reused_task(
+    task: &crate::study::StudyTask,
+    result: &TaskRunSummary,
+    replicate: &Path,
+) -> Result<(), RuntimeError> {
+    let directory = replicate.join(format!("task-{:06}", task.output_ordinal()));
+    receipt::write_result(
+        &directory,
+        task.identity(),
+        task.configuration(),
+        result.output_directory(),
+        dependency_workload(result.kind()),
+    )
+    .map_err(|source| RuntimeError::Task {
+        task: task.identity().into(),
+        source,
+    })?;
+    crate::workspace::commit_task(&directory, None, &Default::default()).map_err(|source| {
+        RuntimeError::Task {
+            task: task.identity().into(),
+            source: Box::new(source),
+        }
+    })
 }

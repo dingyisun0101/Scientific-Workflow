@@ -5,13 +5,13 @@
     "version": 8
   },
   "project_configuration": {
-    "workflow_schema": 1,
-    "rust_package_version": "0.16.1"
+    "workflow_schema": 2,
+    "rust_package_version": "0.17.0"
   },
   "implementations": {
     "rust": {
       "package": "scientific-workflow",
-      "version": "0.16.1",
+      "version": "0.17.0",
       "writes": [
         7,
         8
@@ -23,7 +23,7 @@
     },
     "python": {
       "package": "scientific-workflow",
-      "version": "0.6.1",
+      "version": "0.7.0",
       "writes": [],
       "reads": [
         7,
@@ -35,7 +35,10 @@
     "member": "scientific-workflow-npy.v3",
     "batch": "scientific-workflow-npy-batch.v3"
   },
-  "task_result": "scientific-workflow-task-result.v2",
+  "task_result": "scientific-workflow-task-result.v3",
   "program": "scientific-workflow-program-v2",
-  "task_inputs": "scientific-workflow-inputs.v1"
+  "task_inputs": "scientific-workflow-inputs.v1",
+  "socket_protocol": 1,
+  "run_manifest": "scientific-workflow-run.v1",
+  "seal": "scientific-workflow-seal.v1"
 }

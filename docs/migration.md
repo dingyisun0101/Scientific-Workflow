@@ -1,0 +1,58 @@
+# Breaking migration to Rust 0.17 / Python 0.7
+
+This generation deliberately rejects the previous configuration layout and task
+receipts. There are no source aliases or automatic compatibility adapters. Keep
+old environments available to inspect historical runs; do not rewrite evidence
+in place. Recording v7/v8 and NPY v3 reading remain supported.
+
+1. Upgrade all workspace consumers together. Rust needs 1.97+, Python needs 3.14+
+   and the compiled companion bridge. The protocol/client packages are 0.1.0;
+   the execution-unit macro package is 0.2.2 (Syn 3; registration syntax unchanged).
+2. Set `study.json.workflow_schema` to 2. Move global `threads`, `compute`,
+   `active_phases`, `reuse_from`, `persistence`, and `disk` into a new required
+   `wf_configs/runtime.json`. Keep phase/task allocations, timeouts, concurrency,
+   Python environments, and `$npy` options on their owning declarations.
+3. Convert the old replicate object to an integer `study.json.replicates` count.
+   Move its scheduling/failure_policy to runtime `replicate_scheduling` and
+   `replicate_failure_policy`. Keep seed and graph scientific settings in study.
+   Keep constants/sweeps in parameters.json.
+4. Add explicit runtime `interface: "headless"` or `"dashboard"`, `storage`, and
+   `workspace: {root,max_bytes}`. Use absolute external disjoint locations; size
+   capture plus working data. The authored folder is input only. Remove callers
+   assuming `<input>/output`, `--clean`, required tmux/TTY, or a dashboard-owned run.
+5. Preserve application registration and call `run(&Path)` or `start(&Path)`.
+   Replace public `study::Study` with `study::StudyPlan`. Runtime is private;
+   embedding uses the facade and RunHandle/RunClient. Start confirms readiness;
+   `--wait` or handle.wait() establishes actual success. A model-linked runner
+   accepts `--workflow-check INPUT` and `--workflow-start INPUT`; generic CLI
+   users supply `--runner` for custom units.
+6. Replace Python `scientific_workflow.project` imports with
+   `scientific_workflow.context` or `TaskContext.from_env()`. Use resolved captured
+   parameters and typed dependencies. Prefer portable ArtifactLocator/ArtifactSet
+   over cross-host absolute output paths. Keep materialization leases alive for
+   mmap readers. Never assume remote artifact paths exist locally.
+7. Declare external inputs/software/scientific environment before launch using
+   `reproduction`; consume named inputs through context.input(). Keep tokens and
+   secrets in external profiles. The new generation captures resolved software
+   and environment and executes those frozen versions.
+8. Convert reuse selection to a tagged `kind: local` or `kind: run` object.
+   Old task-result v2 is not accepted as a current recovery receipt. Reexecute to
+   establish v3 task commits; do not relabel old receipts. Successful tasks commit
+   individually, even when their phase has a failed sibling.
+9. Add artifact roles. Preserve generated scientific inputs as reproduction;
+   declare processed analysis outputs explicitly. Use content assertions for
+   required shared preparation, and group_seed for explicit cross-task streams.
+10. Replace any ad hoc campaign launcher with campaign.json schema 1 and its
+    runtime.json. Campaign members run strictly serially and carry their own
+    runtime budgets. Default stop-on-failure may be changed explicitly.
+11. Use standard seal preview/apply instead of deleting raw data. Add a captured
+    verification program and explicit comparison criteria before requesting full
+    reproduction. A campaign's retention is an operation on its captured run,
+    not a cleanup switch in authored campaign.json.
+12. Run check without effects, a small full run, failed-sibling reuse, detached
+    dashboard/control, backend readback, scientific regression comparisons, and
+    seal preview/apply on disposable data. Compare scientific observations and
+    seed streams before increasing scale.
+
+See [configuration](guide/4-project-configuration.md), [storage](reference/storage.md),
+[socket](../protocol/socket.md), [sealing](reference/sealing.md), and [tests](tests.md).

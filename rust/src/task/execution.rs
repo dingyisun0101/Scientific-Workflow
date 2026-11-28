@@ -75,6 +75,7 @@ pub(crate) struct MemberInitialization<'a> {
 
 /// Borrowed semantic invocation facts passed from Task to Runtime.
 pub(crate) struct ProgramTaskInvocation<'a> {
+    environment: &'a std::collections::BTreeMap<OsString, OsString>,
     executable: &'a Path,
     args: &'a [OsString],
     kind: &'a str,
@@ -83,6 +84,9 @@ pub(crate) struct ProgramTaskInvocation<'a> {
 }
 
 impl ProgramTaskInvocation<'_> {
+    pub(crate) fn environment(&self) -> &std::collections::BTreeMap<OsString, OsString> {
+        self.environment
+    }
     pub(crate) fn executable(&self) -> &Path {
         self.executable
     }
@@ -107,6 +111,7 @@ impl ProgramTaskInvocation<'_> {
 impl<'a> From<&'a ResolvedProgramTask> for ProgramTaskInvocation<'a> {
     fn from(program: &'a ResolvedProgramTask) -> Self {
         Self {
+            environment: program.environment(),
             executable: program.program(),
             args: program.args(),
             kind: program.kind_name(),
@@ -118,7 +123,7 @@ impl<'a> From<&'a ResolvedProgramTask> for ProgramTaskInvocation<'a> {
 
 /// Type-erased execution contract consumed by the Workflow runtime.
 ///
-/// Study ordinarily constructs [`super::definition::Task`] from a registered
+/// StudyPlan ordinarily constructs [`super::definition::Task`] from a registered
 /// execution unit. Application code does not implement this trait. Replacement runtimes
 /// may execute a task from resolved execution-unit parameters through this boundary.
 pub(crate) trait TaskDefinition: Send + Sync {

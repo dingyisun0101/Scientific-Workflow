@@ -1,6 +1,6 @@
 # Task API
 
-This guide documents the `scientific-workflow` 0.16.0 subsystem contract.
+This guide documents the `scientific-workflow` 0.17.0 subsystem contract.
 
 Task owns Workflow's uniform scientific execution boundary. A configured
 scientific task selects one registered `ExecutionUnit`, one resolved constants
@@ -65,8 +65,8 @@ Methods:
   fresh constants decode, borrows the exact schema allocation retained by
   Study, and receives immutable initialization facts. It must return a fully
   initialized, positive-cardinality unit. It may allocate memory and initialize
-  domain resources, but it receives no paths, writers, UI, or scheduling
-  handles. Deterministic units simply ignore `context`.
+  domain resources and use context.input(name) for declared captured data. It
+  receives no persistence writers, UI, or scheduling handles. Deterministic units simply ignore `context`.
 - `member_count(&self) -> usize` returns the stable positive member count.
   The count cannot change after initialization.
 - `member(&self, index: usize) -> Option<MemberView<'_>>` returns a side-effect-free
@@ -361,3 +361,14 @@ Runtime parks execution units at private safe boundaries around initialization
 and between complete steps. ExecutionUnit's public contract is unchanged. Task
 publishes its dependency/project accessors through the public `task` module;
 existing crate-root unit-authoring exports remain supported aliases.
+
+
+## Captured task context and group streams
+
+External Rust programs use task::TaskContext::from_env() for resolved parameters,
+typed dependencies, output_directory() and named input(name) ArtifactSet access.
+InitializationContext also exposes input(name) for linked execution units.
+Explicit group_seed(group,purpose) shares a study/replicate stream across tasks;
+member_seed and shared_seed retain task scope. Workflow records requested streams,
+and actual-content assertions independently verify equal scientific preparation.
+ArtifactSet readers/materializations share the public verified storage SDK.

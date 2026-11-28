@@ -1,0 +1,19 @@
+{
+  "threads": 2,
+  "compute": {
+    "mode": "auto"
+  },
+  "interface": "headless",
+  "persistence": {
+    "chunk_target_mb": 1,
+    "queue_capacity_mb": 2
+  },
+  "storage": {
+    "backend": "filesystem",
+    "root": "/tmp/workflow-examples/standalone_study/results"
+  },
+  "workspace": {
+    "root": "/tmp/workflow-examples/standalone_study/work",
+    "max_bytes": 1073741824
+  }
+}

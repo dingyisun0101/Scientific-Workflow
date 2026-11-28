@@ -38,6 +38,11 @@ class RecordingDependency:
     member: str
     final_iteration: int
     directory: Path
+    artifact_locator: dict | None = None
+
+
+    def artifacts(self):
+        return _open_artifacts(self.artifact_locator)
 
 
 @dataclass(frozen=True, slots=True)
@@ -47,6 +52,11 @@ class ProgramDependency:
     directory: Path
     executable: Path
     python_script: Path | None
+    artifact_locator: dict | None = None
+
+
+    def artifacts(self):
+        return _open_artifacts(self.artifact_locator)
 
 
 @dataclass(frozen=True, slots=True)
@@ -54,6 +64,17 @@ class NpyDependency:
     phase: str
     task: str
     directory: Path
+    artifact_locator: dict | None = None
+
+    def artifacts(self):
+        return _open_artifacts(self.artifact_locator)
+
+
+def _open_artifacts(locator):
+    if locator is None:
+        raise DependencyError("snapshot contains only an explicit local workspace view")
+    from .artifacts import open_run, ArtifactSet
+    return ArtifactSet(open_run(locator["storage"], locator["run_id"]), locator["prefix"])
 
 
 T = TypeVar("T", RecordingDependency, ProgramDependency, NpyDependency)
@@ -157,14 +178,14 @@ class Dependencies:
                             iteration = member["final_iteration"]
                             if type(iteration) is not int or not 0 <= iteration <= 2**64 - 1:
                                 raise DependencyError("final_iteration must be a u64")
-                            recordings.append(RecordingDependency(phase_name, identity, key, name, iteration, _path(member["output_directory"])))
+                            recordings.append(RecordingDependency(phase_name, identity, key, name, iteration, _path(member["output_directory"]), member.get("artifacts")))
                     elif kind in ("program", "python"):
                         script = workload.get("python_script")
                         if kind == "python" and script is None:
                             raise DependencyError("python workload requires python_script")
-                        programs.append(ProgramDependency(phase_name, identity, directory / "artifacts", _path(workload["executable"]), _path(script) if script is not None else None))
+                        programs.append(ProgramDependency(phase_name, identity, directory / "artifacts", _path(workload["executable"]), _path(script) if script is not None else None, task.get("artifacts")))
                     elif kind == "npy":
-                        batches.append(NpyDependency(phase_name, identity, _path(workload["processed_directory"])))
+                        batches.append(NpyDependency(phase_name, identity, _path(workload["processed_directory"]), workload.get("artifacts")))
         except (KeyError, TypeError, AttributeError) as error:
             raise DependencyError(f"malformed dependency snapshot: {error}") from error
         self._recordings, self._programs, self._batches = tuple(recordings), tuple(programs), tuple(batches)

@@ -12,7 +12,7 @@ use super::document::child_pointer;
 use super::error::ConfigError;
 use super::python::PythonTaskDeclaration;
 
-pub(crate) const WORKFLOW_SCHEMA_VERSION: u64 = 1;
+pub(crate) const WORKFLOW_SCHEMA_VERSION: u64 = 2;
 pub(crate) const NPY_PHASE_NAME: &str = "$npy";
 
 /// Effective allocation policy for linked execution-unit compute.
@@ -79,9 +79,17 @@ pub(crate) struct StudyManifest {
     master_seed: Option<u64>,
     replicates: ReplicatePolicy,
     persistence: PersistenceSpecification,
+    reproduction: ReproductionSpecification,
+    verification: Option<super::VerificationSpecification>,
 }
 
 impl StudyManifest {
+    pub(crate) fn verification(&self) -> Option<&super::VerificationSpecification> {
+        self.verification.as_ref()
+    }
+    pub(crate) fn reproduction(&self) -> &ReproductionSpecification {
+        &self.reproduction
+    }
     pub(crate) const fn disk_pause_at(&self) -> Option<f64> {
         self.disk_pause_at
     }
@@ -153,6 +161,7 @@ pub(crate) struct ParsedManifest {
 
 #[derive(Clone)]
 pub(crate) struct ParsedPhase {
+    pub(crate) artifact_roles: Vec<crate::artifact::ArtifactDeclarations>,
     pub(crate) auto_name_prefix: Option<Box<str>>,
     pub(crate) name: Box<str>,
     pub(crate) dependencies: Box<[Box<str>]>,
@@ -192,7 +201,11 @@ pub(crate) enum ParsedTask {
     },
 }
 
-pub(crate) fn parse(path: &Path, value: Value) -> Result<ParsedManifest, ConfigError> {
+pub(crate) fn parse(
+    path: &Path,
+    value: Value,
+    runtime: &super::RuntimeSettings,
+) -> Result<ParsedManifest, ConfigError> {
     let raw: RawStudy = serde_json::from_value(value)
         .map_err(|error| ConfigError::invalid(path, "/", error.to_string()))?;
     if raw.workflow_schema != WORKFLOW_SCHEMA_VERSION {
@@ -205,6 +218,58 @@ pub(crate) fn parse(path: &Path, value: Value) -> Result<ParsedManifest, ConfigE
             ),
         ));
     }
+    for (name, source) in raw
+        .reproduction
+        .inputs
+        .iter()
+        .map(|(n, p)| (Some(n), p))
+        .chain(raw.reproduction.software.iter().map(|p| (None, p)))
+    {
+        if let Some(name) = name {
+            crate::artifact::validate_key(name)
+                .map_err(|e| ConfigError::invalid(path, "/reproduction/inputs", e.to_string()))?;
+            if let Some(locator) = runtime.input_bindings.get(name) {
+                crate::artifact::validate_key(&locator.prefix).map_err(|e| {
+                    ConfigError::invalid(path, "/reproduction/inputs", e.to_string())
+                })?;
+                let _: scientific_workflow_protocol::RunId = locator
+                    .run_id
+                    .clone()
+                    .try_into()
+                    .map_err(|e| ConfigError::invalid(path, "/reproduction/inputs", e))?;
+                continue;
+            }
+        }
+        let source = if source.is_absolute() {
+            source.clone()
+        } else {
+            path.parent()
+                .and_then(Path::parent)
+                .unwrap_or(Path::new("."))
+                .join(source)
+        };
+        let metadata = std::fs::metadata(&source).map_err(|e| {
+            ConfigError::invalid(path, "/reproduction", format!("{}: {e}", source.display()))
+        })?;
+        if !metadata.is_file() && !metadata.is_dir() {
+            return Err(ConfigError::invalid(
+                path,
+                "/reproduction",
+                "reproduction sources must be ordinary files or folders",
+            ));
+        }
+    }
+    for name in &raw.reproduction.environment {
+        super::validate_environment_name(name)
+            .map_err(|e| ConfigError::invalid(path, "/reproduction/environment", e.to_string()))?;
+    }
+    if let Some(verification) = &raw.verification {
+        verification.resolve(
+            path.parent()
+                .and_then(Path::parent)
+                .unwrap_or(Path::new(".")),
+        )?;
+    }
     if raw.phases.is_empty() {
         return Err(ConfigError::invalid(
             path,
@@ -212,8 +277,9 @@ pub(crate) fn parse(path: &Path, value: Value) -> Result<ParsedManifest, ConfigE
             "at least one phase must be declared",
         ));
     }
-    let active_phases = raw
+    let active_phases = runtime
         .active_phases
+        .clone()
         .unwrap_or_else(|| (0..raw.phases.len()).collect());
     let mut selected = HashSet::new();
     for &index in &active_phases {
@@ -225,8 +291,13 @@ pub(crate) fn parse(path: &Path, value: Value) -> Result<ParsedManifest, ConfigE
             ));
         }
     }
-    let reuse_from = raw
+    let reuse_from = runtime
         .reuse_from
+        .clone()
+        .and_then(|source| match source {
+            super::ReuseSource::Local { execution } => Some(execution),
+            super::ReuseSource::Run { .. } => None,
+        })
         .map(|authored| {
             if authored.as_os_str().is_empty() {
                 return Err(ConfigError::invalid(
@@ -255,14 +326,14 @@ pub(crate) fn parse(path: &Path, value: Value) -> Result<ParsedManifest, ConfigE
             Ok(source)
         })
         .transpose()?;
-    if raw.threads == 0 {
+    if runtime.threads == 0 {
         return Err(ConfigError::invalid(
             path,
             "/threads",
             "study thread count must be positive",
         ));
     }
-    if raw.replicates.count == 0 {
+    if raw.replicates == 0 {
         return Err(ConfigError::invalid(
             path,
             "/replicates/count",
@@ -272,15 +343,15 @@ pub(crate) fn parse(path: &Path, value: Value) -> Result<ParsedManifest, ConfigE
     let chunk_target_bytes = megabytes_to_bytes(
         path,
         "/persistence/chunk_target_mb",
-        raw.persistence.chunk_target_mb,
+        runtime.persistence.chunk_target_mb,
     )?;
     let queue_capacity_bytes = megabytes_to_bytes(
         path,
         "/persistence/queue_capacity_mb",
-        raw.persistence.queue_capacity_mb,
+        runtime.persistence.queue_capacity_mb,
     )?;
 
-    if raw
+    if runtime
         .disk
         .pause_at_percent
         .is_some_and(|value| !value.is_finite() || value <= 0.0 || value > 100.0)
@@ -292,18 +363,23 @@ pub(crate) fn parse(path: &Path, value: Value) -> Result<ParsedManifest, ConfigE
         ));
     }
     let manifest = StudyManifest {
-        disk_pause_at: raw.disk.pause_at_percent,
+        disk_pause_at: runtime.disk.pause_at_percent,
         workflow_schema: raw.workflow_schema,
         active_phases: active_phases.into_boxed_slice(),
         reuse_from,
-        threads: raw.threads,
-        compute_mode: raw.compute.mode.into(),
+        threads: runtime.threads,
+        compute_mode: match runtime.compute.mode {
+            super::runtime::ComputePolicy::Auto => ComputeMode::Auto,
+            super::runtime::ComputePolicy::Isolated => ComputeMode::Isolated,
+        },
         master_seed: raw.seed,
         replicates: ReplicatePolicy {
-            count: raw.replicates.count,
-            scheduling: raw.replicates.scheduling.into(),
-            failure_policy: raw.replicates.failure_policy.into(),
+            count: raw.replicates,
+            scheduling: runtime.replicate_scheduling.into(),
+            failure_policy: runtime.replicate_failure_policy.into(),
         },
+        reproduction: raw.reproduction,
+        verification: raw.verification,
         persistence: PersistenceSpecification {
             chunk_target_bytes,
             queue_capacity_bytes,
@@ -448,8 +524,13 @@ pub(crate) fn parse(path: &Path, value: Value) -> Result<ParsedManifest, ConfigE
         }
 
         let mut tasks = Vec::with_capacity(raw.tasks.len());
+        let mut artifact_roles = Vec::new();
         for (index, task) in raw.tasks.into_iter().enumerate() {
             let pointer = format!("{phase_pointer}/tasks/{index}");
+            task.artifacts
+                .validate()
+                .map_err(|e| ConfigError::invalid(path, &pointer, e.to_string()))?;
+            artifact_roles.push(task.artifacts.clone());
             let timeout = task.timeout_ms.map(Duration::from_millis);
             let requested_threads = task
                 .resources
@@ -557,6 +638,7 @@ pub(crate) fn parse(path: &Path, value: Value) -> Result<ParsedManifest, ConfigE
             }
         }
         if npy_phase {
+            artifact_roles.push(Default::default());
             tasks.push(ParsedTask::Npy {
                 threads: npy_threads,
                 auto: matches!(raw.mode, RawNpyMode::Auto),
@@ -578,6 +660,7 @@ pub(crate) fn parse(path: &Path, value: Value) -> Result<ParsedManifest, ConfigE
             ));
         }
         phases.push(ParsedPhase {
+            artifact_roles,
             auto_name_prefix: raw.task_names.map(|naming| {
                 let RawTaskNameMode::Auto = naming.mode;
                 naming.prefix.trim().into()
@@ -697,46 +780,22 @@ fn validate_acyclic(path: &Path, phases: &[ParsedPhase]) -> Result<(), ConfigErr
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct RawStudy {
-    #[serde(default)]
-    disk: RawDisk,
     workflow_schema: u64,
-    #[serde(default)]
-    active_phases: Option<Vec<usize>>,
-    #[serde(default)]
-    reuse_from: Option<PathBuf>,
-    threads: usize,
-    compute: RawCompute,
     #[serde(default)]
     paths: RawPaths,
     #[serde(default)]
     seed: Option<u64>,
+    #[serde(default = "one_replicate")]
+    replicates: u64,
     #[serde(default)]
-    replicates: RawReplicatePolicy,
+    reproduction: ReproductionSpecification,
     #[serde(default)]
-    persistence: RawPersistence,
+    verification: Option<super::VerificationSpecification>,
     phases: Map<String, Value>,
 }
 
-#[derive(Deserialize)]
-#[serde(deny_unknown_fields)]
-struct RawCompute {
-    mode: RawComputeMode,
-}
-
-#[derive(Deserialize)]
-#[serde(rename_all = "snake_case")]
-enum RawComputeMode {
-    Auto,
-    Isolated,
-}
-
-impl From<RawComputeMode> for ComputeMode {
-    fn from(value: RawComputeMode) -> Self {
-        match value {
-            RawComputeMode::Auto => Self::Auto,
-            RawComputeMode::Isolated => Self::Isolated,
-        }
-    }
+fn one_replicate() -> u64 {
+    1
 }
 
 #[derive(Default, Deserialize)]
@@ -747,44 +806,6 @@ struct RawPaths {
 }
 
 const BYTES_PER_MEGABYTE: u64 = 1_000_000;
-const DEFAULT_PERSISTENCE_MB: u64 = 64;
-
-#[derive(Deserialize)]
-#[serde(default, deny_unknown_fields)]
-struct RawPersistence {
-    chunk_target_mb: NonZeroU64,
-    queue_capacity_mb: NonZeroU64,
-}
-
-impl Default for RawPersistence {
-    fn default() -> Self {
-        Self {
-            chunk_target_mb: NonZeroU64::new(DEFAULT_PERSISTENCE_MB)
-                .expect("the built-in persistence megabyte setting is positive"),
-            queue_capacity_mb: NonZeroU64::new(DEFAULT_PERSISTENCE_MB)
-                .expect("the built-in persistence megabyte setting is positive"),
-        }
-    }
-}
-
-#[derive(Deserialize)]
-#[serde(default, deny_unknown_fields)]
-struct RawReplicatePolicy {
-    count: u64,
-    scheduling: RawReplicateScheduling,
-    failure_policy: RawFailurePolicy,
-}
-
-impl Default for RawReplicatePolicy {
-    fn default() -> Self {
-        Self {
-            count: 1,
-            scheduling: RawReplicateScheduling::default(),
-            failure_policy: RawFailurePolicy::default(),
-        }
-    }
-}
-
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct RawPhase {
@@ -824,19 +845,6 @@ enum RawTaskNameMode {
     Auto,
 }
 
-#[derive(Deserialize)]
-#[serde(default, deny_unknown_fields)]
-struct RawDisk {
-    pause_at_percent: Option<f64>,
-}
-impl Default for RawDisk {
-    fn default() -> Self {
-        Self {
-            pause_at_percent: Some(95.0),
-        }
-    }
-}
-
 #[derive(Default, Deserialize)]
 #[serde(rename_all = "snake_case")]
 enum RawNpyMode {
@@ -852,6 +860,8 @@ const fn default_max_concurrency() -> usize {
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct RawTask {
+    #[serde(default)]
+    artifacts: crate::artifact::ArtifactDeclarations,
     #[serde(default)]
     execution_unit: Option<String>,
     #[serde(default)]
@@ -884,9 +894,9 @@ struct RawProgramSeed {
     purpose: String,
 }
 
-#[derive(Default, Deserialize)]
+#[derive(Clone, Copy, Debug, Default, Deserialize)]
 #[serde(rename_all = "snake_case")]
-enum RawReplicateScheduling {
+pub(crate) enum RawReplicateScheduling {
     #[default]
     Sequential,
     Parallel,
@@ -901,9 +911,9 @@ impl From<RawReplicateScheduling> for ReplicateScheduling {
     }
 }
 
-#[derive(Default, Deserialize)]
+#[derive(Clone, Copy, Debug, Default, Deserialize)]
 #[serde(rename_all = "snake_case")]
-enum RawFailurePolicy {
+pub(crate) enum RawFailurePolicy {
     #[default]
     FailFast,
     FinishAll,
@@ -916,4 +926,12 @@ impl From<RawFailurePolicy> for FailurePolicy {
             RawFailurePolicy::FinishAll => Self::FinishAll,
         }
     }
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub(crate) struct ReproductionSpecification {
+    pub(crate) inputs: BTreeMap<String, PathBuf>,
+    pub(crate) software: Vec<PathBuf>,
+    pub(crate) environment: Vec<String>,
 }

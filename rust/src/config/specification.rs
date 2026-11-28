@@ -21,6 +21,7 @@ const PARAMETERS: &str = "parameters.json";
 #[derive(Clone, Debug)]
 pub(crate) enum ResolvedTask {
     ExecutionUnit {
+        artifacts: crate::artifact::ArtifactDeclarations,
         active: bool,
         configuration: usize,
         snapshot: super::store::ConfigSnapshot,
@@ -29,6 +30,7 @@ pub(crate) enum ResolvedTask {
         threads: Option<usize>,
     },
     Program {
+        artifacts: crate::artifact::ArtifactDeclarations,
         configuration: usize,
         snapshot: super::store::ConfigSnapshot,
         program: ResolvedProgramTask,
@@ -36,6 +38,12 @@ pub(crate) enum ResolvedTask {
 }
 
 impl ResolvedTask {
+    pub(crate) fn artifacts(&self) -> &crate::artifact::ArtifactDeclarations {
+        match self {
+            Self::ExecutionUnit { artifacts, .. } | Self::Program { artifacts, .. } => artifacts,
+        }
+    }
+
     pub(crate) const fn configuration(&self) -> usize {
         match self {
             Self::ExecutionUnit { configuration, .. } | Self::Program { configuration, .. } => {
@@ -112,7 +120,11 @@ impl ProjectSpecification {
     /// snapshot. Loading creates no output and executes no task.
     pub(crate) fn load(project_root: &Path) -> Result<Self, ConfigError> {
         let config = Config::load(project_root)?;
-        let parsed = manifest::parse(config.study_path(), config.study_value().clone())?;
+        let parsed = manifest::parse(
+            config.study_path(),
+            config.study_value().clone(),
+            config.runtime(),
+        )?;
 
         let mut state_schemas = BTreeMap::new();
         for (name, authored_path) in &parsed.state_paths {
@@ -196,7 +208,7 @@ impl ProjectSpecification {
         let mut phases = Vec::with_capacity(parsed.phases.len());
         for phase in parsed.phases {
             let mut tasks = Vec::new();
-            for task in phase.tasks {
+            for (task, artifacts) in phase.tasks.into_iter().zip(phase.artifact_roles) {
                 match task {
                     ParsedTask::ExecutionUnit {
                         execution_unit,
@@ -237,6 +249,7 @@ impl ProjectSpecification {
                                     parsed.manifest.active_phases(),
                                 );
                                 tasks.push(ResolvedTask::ExecutionUnit {
+                                    artifacts: artifacts.clone(),
                                     active,
                                     configuration,
                                     snapshot: task_snapshot,
@@ -265,6 +278,7 @@ impl ProjectSpecification {
                             ResolvedProgramTask::new(program, args, seed_purpose, timeout, threads);
                         for (configuration, snapshot) in resolved_snapshots.iter().enumerate() {
                             tasks.push(ResolvedTask::Program {
+                                artifacts: artifacts.clone(),
                                 configuration,
                                 snapshot: snapshot.clone(),
                                 program: program.clone(),
@@ -286,6 +300,7 @@ impl ProjectSpecification {
                         )?;
                         for (configuration, snapshot) in resolved_snapshots.iter().enumerate() {
                             tasks.push(ResolvedTask::Program {
+                                artifacts: artifacts.clone(),
                                 configuration,
                                 snapshot: snapshot.clone(),
                                 program: program.clone(),
@@ -303,11 +318,23 @@ impl ProjectSpecification {
                             threads,
                             auto,
                         );
+                        let program = if let Some(snapshot) = &config.runtime().npy_environment {
+                            program.with_python_snapshot(snapshot).map_err(|e| {
+                                ConfigError::invalid(
+                                    config.study_path(),
+                                    "/npy_environment",
+                                    e.to_string(),
+                                )
+                            })?
+                        } else {
+                            program
+                        };
                         let snapshot = resolved_snapshots
                             .first()
                             .expect("parameter expansion always produces one configuration")
                             .clone();
                         tasks.push(ResolvedTask::Program {
+                            artifacts: artifacts.clone(),
                             configuration: 0,
                             snapshot,
                             program,

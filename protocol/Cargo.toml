@@ -1,0 +1,13 @@
+[package]
+name="scientific-workflow-protocol"
+version="0.1.0"
+edition="2024"
+rust-version="1.97"
+license="MIT"
+description="Independent socket contracts: UTC identities, bounded length-prefixed JSON, requests, responses, events and status."
+repository="https://github.com/dingyisun0101/Scientific-Workflow"
+readme="README.md"
+
+[dependencies]
+serde = {version="1.0.229", features=["derive"]}
+serde_json="1.0.154"

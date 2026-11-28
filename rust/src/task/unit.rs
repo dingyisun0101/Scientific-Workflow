@@ -71,6 +71,11 @@ impl InitializationContext {
         &self.dependencies
     }
 
+    /// Returns a named captured external input as a backend-independent selection.
+    pub fn input(&self, name: &str) -> std::io::Result<crate::artifact::ArtifactSet> {
+        super::context::captured_input(name)
+    }
+
     /// Returns whether `wf_configs/study.json` supplied a master seed.
     pub const fn has_master_seed(&self) -> bool {
         self.master_seed.is_some()
@@ -93,6 +98,13 @@ impl InitializationContext {
     pub fn member_seed(&self, member_identity: &str, purpose: &str) -> Result<u64, SeedError> {
         validate_name(member_identity, "member identity")?;
         self.seed(SeedScope::Member(member_identity.into()), purpose)
+    }
+
+    /// Derives a deliberately shared stream across tasks in this study and replicate.
+    /// Group and purpose are explicit scientific names, retained in the seed ledger.
+    pub fn group_seed(&self, group: &str, purpose: &str) -> Result<u64, SeedError> {
+        validate_name(group, "group")?;
+        self.seed(SeedScope::Group(group.into()), purpose)
     }
 
     fn seed(&self, scope: SeedScope, purpose: &str) -> Result<u64, SeedError> {
@@ -140,6 +152,7 @@ impl InitializationContext {
             .request_ledger()
             .iter()
             .filter_map(|(request, seed)| match &request.scope {
+                SeedScope::Group(group) => Some(serde_json::json!({"scope":"study_group","group":group,"purpose":request.purpose,"seed":seed})),
                 SeedScope::Shared => Some(Value::Object(Map::from_iter([
                     ("scope".to_owned(), "shared".into()),
                     ("purpose".to_owned(), request.purpose.to_string().into()),
@@ -206,9 +219,17 @@ fn derive_seed(
     hash_part(&mut digest, SEED_DERIVATION_ALGORITHM.as_bytes());
     digest.update(master_seed.to_le_bytes());
     digest.update(replicate_ordinal.to_le_bytes());
-    hash_part(&mut digest, task_identity.as_bytes());
-    hash_part(&mut digest, workload_key.as_bytes());
+    if matches!(scope, SeedScope::Group(_)) {
+        hash_part(&mut digest, b"study-shared-group");
+    } else {
+        hash_part(&mut digest, task_identity.as_bytes());
+        hash_part(&mut digest, workload_key.as_bytes());
+    }
     match scope {
+        SeedScope::Group(group) => {
+            digest.update([2]);
+            hash_part(&mut digest, group.as_bytes());
+        }
         SeedScope::Shared => digest.update([0]),
         SeedScope::Member(identity) => {
             digest.update([1]);
@@ -242,6 +263,7 @@ struct SeedRequest {
 
 #[derive(Clone, Debug, Eq, Ord, PartialEq, PartialOrd)]
 enum SeedScope {
+    Group(Box<str>),
     Shared,
     Member(Box<str>),
 }
@@ -382,7 +404,7 @@ pub trait ExecutionUnit: Send + Sized + 'static {
 
     /// Returns the standard static schema supplied for this unit, if any.
     ///
-    /// Study uses this provider only when the task omits an explicit project
+    /// StudyPlan uses this provider only when the task omits an explicit project
     /// `state`. The default requires callers to select a project schema. An
     /// upstream provider owns the JSON document; this unit merely declares
     /// that it can receive states using that standard layout.
@@ -395,7 +417,7 @@ pub trait ExecutionUnit: Send + Sized + 'static {
     /// All members of one execution unit use the state schema selected by the
     /// task and this common observation plan. The default records every field
     /// at every iteration without additional validation. An override owns all
-    /// domain validation that can be performed before initialization; Study
+    /// domain validation that can be performed before initialization; StudyPlan
     /// trusts a successful result. This preflight operation must not create
     /// output, initialize the unit, or mutate external state.
     fn preflight(
@@ -458,6 +480,25 @@ mod tests {
 
         let next_replicate = InitializationContext::new(Some(99), 4, "phase/task", "ensemble");
         assert_ne!(next_replicate.shared_seed("pairing").unwrap(), first_shared);
+    }
+
+    #[test]
+    fn explicit_group_streams_cross_task_boundaries_and_stay_replicate_scoped() {
+        let a = InitializationContext::new(Some(99), 3, "prepare/a", "a");
+        let b = InitializationContext::new(Some(99), 3, "run/b", "b");
+        assert_eq!(
+            a.group_seed("pair", "initial").unwrap(),
+            b.group_seed("pair", "initial").unwrap()
+        );
+        assert_ne!(
+            a.group_seed("pair", "initial").unwrap(),
+            a.group_seed("pair", "noise").unwrap()
+        );
+        let c = InitializationContext::new(Some(99), 4, "run/b", "b");
+        assert_ne!(
+            a.group_seed("pair", "initial").unwrap(),
+            c.group_seed("pair", "initial").unwrap()
+        );
     }
 
     #[test]

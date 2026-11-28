@@ -54,13 +54,15 @@ final checkpoint. Selecting all fields enables reconstruction of the whole state
 
 ## Read the changed streams
 
-Use the recording path found in chapter 3 with the Python core reader:
+For this chapter’s population-model illustration, select its completed member
+recording from the authoritative run inventory:
 
 ```python
-from scientific_workflow import open_completed_recording
+from scientific_workflow import open_completed_recording, open_run, ArtifactSet
 
-# Replace this path with the completed member recording from your run.
-reader = open_completed_recording("output/EXECUTION/replicate-000000/task-000000")
+# storage, run_id and recording_prefix identify the selected member recording.
+archive = open_run(storage, run_id)
+reader = open_completed_recording(ArtifactSet(archive, recording_prefix))
 for record in reader.read_stream("population_series"):
     print(record.iteration, record.values["population"])
 checkpoint = reader.read_latest("checkpoint")
@@ -80,7 +82,7 @@ A single-member task is itself the recording directory. Multi-member tasks have
 separate `members/member-NNNNNN/` directories. Use dependency selectors in a
 pipeline to obtain these paths. See [output layout](../reference/output-layout.md).
 
-`persistence.chunk_target_mb` controls approximate chunk size, and
+`runtime.json.persistence.chunk_target_mb` controls approximate chunk size, and
 `queue_capacity_mb` bounds each stream's queued encoded data. A full queue applies
 backpressure; these values do not cap total application memory. The model's
 payloads, conversion, and analysis also consume memory.

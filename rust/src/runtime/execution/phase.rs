@@ -18,7 +18,7 @@ use super::super::summary::{PhaseRunSummary, TaskRunSummary};
 use super::dependency_snapshot;
 use super::task::{TaskRuntime, run_task};
 use crate::config::FailurePolicy;
-use crate::study::{Study, StudyPhase, StudyTask};
+use crate::study::{StudyPhase, StudyPlan, StudyTask};
 use crate::task::TaskKind;
 
 const SCHEDULER_POLL: Duration = Duration::from_millis(5);
@@ -57,7 +57,7 @@ struct TaskWorkerOutcome {
 }
 
 pub(super) struct PhaseRuntime<'a> {
-    pub(super) study: &'a Study,
+    pub(super) study: &'a StudyPlan,
     pub(super) replicate_directory: &'a Path,
     pub(super) completed_phases: &'a [PhaseRunSummary],
     pub(super) replicate: u64,
@@ -75,10 +75,7 @@ pub(super) fn run_phase(
         name: phase.name(),
         task_count: phase.tasks().iter().filter(|task| task.is_active()).count(),
     })?;
-    let result = run_phase_inner(phase, context).and_then(|summary| {
-        reuse::persist_phase(phase, &summary, context.replicate_directory)?;
-        Ok(summary)
-    });
+    let result = run_phase_inner(phase, context);
     match &result {
         Ok(_) => context.presentation.publish(RuntimeEvent::PhaseCompleted {
             replicate: context.replicate,
@@ -115,6 +112,22 @@ fn run_phase_inner(
         .collect::<VecDeque<_>>();
     let mut active = Vec::<ActiveTask>::new();
     let mut completed = Vec::with_capacity(pending.len());
+    let mut runnable = VecDeque::new();
+    while let Some(task) = pending.pop_front() {
+        if let Some(summary) = reuse::recover_task(context.study, phase, &task, context.replicate) {
+            reuse::persist_reused_task(&task, &summary, context.replicate_directory)?;
+            context.presentation.publish(RuntimeEvent::TaskCompleted {
+                replicate: context.replicate,
+                identity: task.identity(),
+                final_iteration: summary.final_iteration(),
+                output_directory: summary.output_directory(),
+            })?;
+            completed.push((task.output_ordinal(), summary));
+        } else {
+            runnable.push_back(task);
+        }
+    }
+    pending = runnable;
     let mut next_admission = phase_started;
     let mut first_error = None;
     let mut phase_timed_out = false;
@@ -246,7 +259,10 @@ fn run_phase_inner(
                     timeout: active_task.task.timeout().expect("timed task has timeout"),
                 })
             } else {
-                outcome.result
+                outcome.result.and_then(|summary| {
+                    reuse::persist_task(&active_task.task, &summary, context.replicate_directory)?;
+                    Ok(summary)
+                })
             };
             match result {
                 Ok(summary) => {

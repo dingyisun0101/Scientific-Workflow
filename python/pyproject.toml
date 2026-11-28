@@ -1,10 +1,10 @@
 [build-system]
-requires = ["setuptools>=77"]
-build-backend = "setuptools.build_meta"
+requires = ["maturin>=1.16.0,<2"]
+build-backend = "maturin"
 
 [project]
 name = "scientific-workflow"
-version = "0.6.1"
+version = "0.7.0"
 description = "Python utilities, verified readers, and optional NumPy conversion for Scientific Workflow"
 readme = "README.md"
 requires-python = ">=3.14"
@@ -20,7 +20,7 @@ classifiers = [
 ]
 
 [project.optional-dependencies]
-npy = ["numpy>=1.26", "threadpoolctl>=3"]
+npy = ["numpy>=2.5.5,<3", "threadpoolctl>=3.8.0,<4"]
 
 [project.scripts]
 scientific-workflow-to-npy = "scientific_workflow.npy:main"
@@ -29,8 +29,8 @@ scientific-workflow-to-npy = "scientific_workflow.npy:main"
 Homepage = "https://github.com/dingyisun0101/Scientific-Workflow"
 Repository = "https://github.com/dingyisun0101/Scientific-Workflow"
 
-[tool.setuptools.packages.find]
-where = ["src"]
-
-[tool.setuptools.package-data]
-scientific_workflow = ["py.typed", "api.md"]
+[tool.maturin]
+manifest-path = "native/Cargo.toml"
+python-source = "src"
+module-name = "scientific_workflow._native"
+features = ["pyo3/extension-module"]

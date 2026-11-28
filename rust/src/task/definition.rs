@@ -17,7 +17,7 @@ use super::unit::ExecutionUnit;
 /// A reusable type-erased workload definition.
 ///
 /// `Task` deliberately carries no user-supplied identity, output path,
-/// lifecycle callback, persistence session, or scheduler policy. Study derives
+/// lifecycle callback, persistence session, or scheduler policy. StudyPlan derives
 /// those concerns while the descriptor records only irreducible execution-unit/program
 /// invocation intent.
 #[derive(Clone)]
@@ -126,7 +126,7 @@ impl Task {
         }
     }
 
-    fn program(&self) -> Option<&ResolvedProgramTask> {
+    pub(crate) fn program(&self) -> Option<&ResolvedProgramTask> {
         match &self.descriptor {
             TaskDescriptor::ExecutionUnit { .. } => None,
             TaskDescriptor::Program(program) => Some(program),

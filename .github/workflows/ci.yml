@@ -1,78 +1,53 @@
 name: CI
-
 on:
   push:
-    branches: [main, "refactor/**"]
+    branches: [main, "codex/**"]
   pull_request:
-
 permissions:
   contents: read
-
 jobs:
-  rust:
+  qualification:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7.0.1
       - uses: dtolnay/rust-toolchain@stable
         with:
           toolchain: 1.97.0
           components: rustfmt, clippy
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@v7.1.0
         with:
           python-version: "3.14"
-      - name: Install Python companion
-        run: python -m pip install "./python[npy]"
-      - name: Format
-        run: cargo fmt --all -- --check
-      - name: Lint workspace
-        run: cargo clippy --workspace --all-targets --all-features --locked -- -D warnings
-      - name: Test workspace
-        run: cargo test --workspace --all-targets --all-features --locked
-      - name: Test coordinated NPY handoff
-        run: cargo test --manifest-path rust/Cargo.toml --lib --locked -- --ignored
-      - name: Run dependency pipeline
-        shell: bash
+      - name: Install build and scientific dependencies
+        run: python -m pip install maturin build numpy threadpoolctl
+      - name: Format and lint
         run: |
-          python -m venv /tmp/workflow-example-env
-          /tmp/workflow-example-env/bin/python -m pip install -r examples/requirements.txt
-          PATH=/tmp/workflow-example-env/bin:$PATH python3 scripts/run_dashboard_check.py examples/dependency_pipeline cargo run -p workflow-dependency-pipeline --locked
-      - name: Document workspace
+          cargo fmt --all -- --check
+          cargo clippy --workspace --all-targets --all-features --locked -- -D warnings
+      - name: Build linked runners and native companion
+        run: |
+          cargo build --workspace --locked
+          python -m pip install './python[npy]'
+      - name: Rust and scientific regression
+        run: |
+          cargo test --workspace --all-features --locked
+          cargo test -p scientific-workflow --lib --locked -- --ignored
+      - name: Python and independent-engine integration
+        run: |
+          python -m unittest discover -s python/tests -v
+          python scripts/test_upgrade.py
+          python scripts/test_storage.py
+      - name: Complete captured scientific pipeline
+        run: target/debug/workflow start examples/dependency_pipeline --runner "$PWD/target/debug/workflow-dependency-pipeline" --wait
+      - name: Documentation
         env:
           RUSTDOCFLAGS: -D warnings
-        run: cargo doc --workspace --all-features --no-deps --locked
-      - name: Test documentation
-        run: cargo test --manifest-path rust/Cargo.toml --doc --all-features --locked
-      - name: Inspect publishable crate
-        run: cargo package --manifest-path rust/Cargo.toml --list --locked
-      - name: Verify subsystem API guide structure
-        shell: bash
         run: |
-          for guide in rust/src/*/api.md; do
-            grep -qx '## Basic API' "$guide"
-            grep -qx '## Advanced API' "$guide"
-            grep -qx '## Example' "$guide"
-            grep -qx '## Not API' "$guide"
-          done
-
-  python:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
-        with:
-          python-version: '3.14'
-      - name: Validate protocol JSON
+          cargo doc --workspace --all-features --no-deps --locked
+          python scripts/check_docs.py
+      - name: Package and installed wheel
         run: |
-          python -m json.tool protocol/compatibility.json >/dev/null
-          python -m json.tool protocol/recording-v7.schema.json >/dev/null
-          python -m json.tool protocol/recording-v8.schema.json >/dev/null
-      - name: Build and install wheel
-        run: |
-          python -m pip install build
+          cargo package --workspace --exclude scientific-workflow-python --exclude workflow-standalone-study --exclude attractor-2d --exclude workflow-dependency-pipeline --list --locked
           python -m build python
-          python -m pip install python/dist/*.whl
-          python -c "import scientific_workflow; from scientific_workflow import dependencies, project, reporting"
-          python -m pip install "scientific-workflow[npy]"
-          python -c "import scientific_workflow; from importlib.metadata import version; assert scientific_workflow.__version__ == version('scientific-workflow')"
-      - name: Test installed Python companion
-        run: python -m unittest discover -s python/tests -v
+          python -m pip install --force-reinstall --no-deps python/dist/*.whl
+          python -m unittest discover -s python/tests -v
+          python -c "from scientific_workflow import TaskContext, RunClient, open_run; from importlib.metadata import version; import scientific_workflow; assert scientific_workflow.__version__ == version('scientific-workflow')"
