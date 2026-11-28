@@ -3,7 +3,7 @@
 Use Linux, Rust 1.97 or newer, and Python 3.14 or newer. The Rust release can be installed from crates.io:
 
 ```sh
-cargo add scientific-workflow@0.17.0
+cargo add scientific-workflow@0.17.1
 cargo install scientific-workflow-cli --version 0.1.0 --locked
 cargo install scientific-workflow-dashboard --version 0.1.0 --locked
 ```

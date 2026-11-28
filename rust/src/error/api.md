@@ -1,4 +1,4 @@
-# Error API — Rust 0.17.0
+# Error API — Rust 0.17.1
 
 The crate-root WorkflowError composes failures without taking ownership of each
 subsystem's vocabulary. It is non-exhaustive, owns its sources, and is Send + Sync.

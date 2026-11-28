@@ -1,5 +1,13 @@
 # Changelog
 
+## Rust 0.17.1 — 2026-11-28 / Python 0.7.0 unchanged
+
+- Update the exact PiP development fixture to published 4.2.0-alpha after
+  verifying the registry archive against its tagged source and upload checksum.
+  Workflow runtime code, APIs, recording formats, and the Python companion are unchanged.
+- Coordinate the 0.17.1 core version, workspace requirements, current API guides,
+  and compatibility metadata. Unchanged support crates retain their versions.
+
 ## Rust 0.17.0 — 2026-11-28 / Python 0.7.0 — coordinated companion
 
 - Fully breaking schema-2 studies split science, runtime policy and parameters;

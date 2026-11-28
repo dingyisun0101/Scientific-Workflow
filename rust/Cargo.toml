@@ -1,6 +1,6 @@
 [package]
 name = "scientific-workflow"
-version = "0.17.0"
+version = "0.17.1"
 edition = "2024"
 rust-version = "1.97"
 authors = ["Dingyi Sun"]
@@ -39,4 +39,4 @@ thiserror = "2.0.21"
 time = { version = "0.3.55", features = ["formatting", "parsing"] }
 
 [dev-dependencies]
-physics_in_parallel = "=4.1.1-alpha"
+physics_in_parallel = "=4.2.0-alpha"

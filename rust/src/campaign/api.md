@@ -1,4 +1,4 @@
-# Campaign API — Rust 0.17.0
+# Campaign API — Rust 0.17.1
 
 Immutable ordered campaign intent.
 

@@ -2,7 +2,8 @@
 
 Scientific Workflow runs configuration-driven scientific studies with linked Rust
 models, external programs, Python analysis, verified recordings, and reproducible
-retention. Rust 0.17.0 and Python 0.7.0 introduce a **fully breaking generation**.
+retention. Current releases are Rust 0.17.1 and Python 0.7.0. The Rust 0.17 /
+Python 0.7 generation is **fully breaking**.
 Read [migration](docs/migration.md) before upgrading an existing application.
 
 Author three files beneath an input-only study folder:

@@ -1,12 +1,17 @@
 # Qualification
 
-See [the upgrade validation record](upgrade-validation.md) for observed results
+See [the 0.17.1 patch record](patch-0.17.1-validation.md) and
+[the generation upgrade record](upgrade-validation.md) for observed results
 and the limits of provider qualification.
 
 Use Linux, Rust 1.97+ and Python 3.14+ with a freshly built native companion and
 numpy/threadpoolctl installed. Socket/provider/PTY tests need local networking and
 process creation; restricted sandboxes may require approved execution outside them.
 Every integration fixture uses isolated temporary input/storage/workspace roots.
+The full-reproduction case captures the selected interpreter's search paths.
+Use a small standard Python environment and avoid inherited `PYTHONPATH`; a large
+build environment can exceed its command timeout. The patch record includes the
+isolated qualification command.
 
 ```sh
 cargo fmt --all -- --check

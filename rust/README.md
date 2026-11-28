@@ -1,4 +1,4 @@
-# scientific-workflow 0.17.0
+# scientific-workflow 0.17.1
 
 Linux scientific execution library with immutable StudyPlan compilation, linked
 ExecutionUnit registration, captured independent engines, versioned socket control,

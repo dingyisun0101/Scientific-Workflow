@@ -920,9 +920,9 @@ checksum = "9b4f627cb1b25917193a259e49bdad08f671f8d9708acfd5fe0a8c1455d87220"
 
 [[package]]
 name = "physics_in_parallel"
-version = "4.1.1-alpha"
+version = "4.2.0-alpha"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "21fbdcf3ad56cb50cef6429ff966c795aa2ca88b3259e4743f99f9bbdf6a9284"
+checksum = "2ce8ea11d32ddc4589012be714caaa9f03dc88f92db45297b2bc1dd32dc50508"
 dependencies = [
  "ahash",
  "erased-serde",
@@ -1381,7 +1381,7 @@ dependencies = [
 
 [[package]]
 name = "scientific-workflow"
-version = "0.17.0"
+version = "0.17.1"
 dependencies = [
  "erased-serde",
  "fs4",

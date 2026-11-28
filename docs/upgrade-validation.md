@@ -1,5 +1,8 @@
 # Upgrade qualification — 28 November 2026
 
+The subsequent PiP dependency patch is recorded separately in
+[Rust 0.17.1 qualification](patch-0.17.1-validation.md).
+
 Release qualification: Rust core 0.17.0, macros 0.2.2, and first releases of
 protocol/client/controller/dashboard 0.1.0. Python 0.7.0 is the coordinated
 companion, distributed as a verified GitHub release wheel and source archive. The complete qualification
