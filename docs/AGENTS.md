@@ -63,6 +63,8 @@ accurately. Update configuration, examples, project agent instructions, migratio
 and scientific reproduction criteria together. Never hide a migration behind old
 field aliases or an old-layout fallback. Publication/push is a separate action
 requiring the user's authorization.
+Validate capture with the deployment's actual interpreter layout. A venv-only
+check does not establish that a global-prefix Python installation is reproducible.
 
 For this generation use macro crate 0.2.2 with unchanged #[execution_unit]
 syntax. NPY conversion requires NumPy 2.5.5+ and threadpoolctl 3.8+; source builds

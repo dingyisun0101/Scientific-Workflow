@@ -50,6 +50,8 @@ Clients and dashboards depend on protocol contracts independently of the engine.
 Test changed contracts with meaningful failure cases. Run the scientific regression
 suite, socket and campaign integration, storage conformance and fault tests, Python
 readers/converters, package checks, formatting, linting, and documentation checks.
+Qualify Python capture with both venv and global-prefix layouts; frozen runtimes
+must retain nested search entries when automatic site initialization is disabled.
 Use isolated temporary test destinations. Record whether a provider was tested
 through its local API emulator or a real account; do not imply live validation.
 

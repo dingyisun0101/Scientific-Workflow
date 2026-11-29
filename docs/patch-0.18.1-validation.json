@@ -1,0 +1,88 @@
+{
+  "review_date_America_Los_Angeles": "2026-11-28",
+  "rust_package": "scientific-workflow 0.18.1",
+  "macro_helper": "scientific-workflow-macros 0.2.2 (unchanged)",
+  "python_package": "scientific-workflow 0.7.2",
+  "tested_source_commit": "468dbe28c732cc45a2c297a1afd496add11593f6",
+  "environment": {
+    "platform": "Linux x86_64",
+    "rust": "1.98.1",
+    "minimum_rust_checked": "1.97.0",
+    "python": "3.14",
+    "numpy": "2.5.5",
+    "threadpoolctl": "3.8.0",
+    "maturin": "1.16.0",
+    "portable_wheel": "cp314-abi3-manylinux_2_28_x86_64"
+  },
+  "checks": {
+    "workspace_tests_and_doctests_passed": 182,
+    "separately_executed_npy_tests_passed": 2,
+    "focused_journal_tests_passed": 5,
+    "installed_portable_wheel_python_tests_passed": 49,
+    "source_archive_built_wheel_python_tests_passed": 49,
+    "engine_integration_passed": 16,
+    "engine_integration_seconds": 228.989,
+    "tls_storage_integration_passed": 4,
+    "tls_storage_integration_seconds": 54.912,
+    "complete_nested_package_pipeline_passed": true,
+    "feature_selections": [
+      "none",
+      "protocol",
+      "client",
+      "runtime",
+      "macros",
+      "cli",
+      "dashboard",
+      "full",
+      "python"
+    ],
+    "lightweight_dependency_graphs_verified": [
+      "protocol",
+      "client",
+      "dashboard"
+    ],
+    "clippy_warnings_denied": true,
+    "rustdoc_warnings_denied": true,
+    "standalone_package_verification_passed": true,
+    "distribution_metadata_checked": true,
+    "documentation_and_formatting_checked": true
+  },
+  "synthetic_journal": {
+    "planned_tasks": 83,
+    "concurrent_producers": 16,
+    "callbacks": 16000,
+    "producer_seconds_with_remote_io_blocked": 0.172050592,
+    "persisted_contiguous_events": 120,
+    "production_campaign_throughput_measured": false
+  },
+  "pipeline": {
+    "python_layout": "global prefix with site-packages nested inside the standard library",
+    "iterations": [
+      0,
+      1,
+      2,
+      3,
+      4,
+      5
+    ],
+    "values": [
+      7,
+      8,
+      9,
+      10,
+      11,
+      12
+    ],
+    "sealed_raw_keys": 9,
+    "input_unchanged": true,
+    "processed_readback_after_workspace_and_interpreter_removal": true,
+    "temporary_fixture_removed": true
+  },
+  "ci": {
+    "url": "https://github.com/dingyisun0101/Scientific-Workflow/actions/runs/46217826290",
+    "status": "passed"
+  },
+  "live_provider_accounts_tested": false,
+  "mounted_network_durability_tested": false,
+  "format_generations_unchanged": true
+}

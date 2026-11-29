@@ -18,4 +18,36 @@ runs the registered four-phase pipeline, verifies exact iterations 0–5 and val
 processed summary after removing both workspace and selected interpreter. It runs
 in CI and complements the existing venv NPY regressions.
 
-Final qualification and publication results follow below after verification.
+Rebuild the linked runner and recapture its environment in a new run. Existing
+captures retain their original software and search-path declarations. Ordinary
+receipt compatibility rules still govern reuse; do not edit captured environments.
+
+## Qualification
+
+| Check | Result |
+| --- | --- |
+| Workspace Rust tests and doctests | 182 passed |
+| Venv NPY handoff and reuse | Both separately enabled cases passed; 184 Rust tests/doctests total |
+| Journal contention and durability | All five passed; 16,000 callbacks from 16 producers with blocked remote I/O completed in 0.172 seconds and retained 120 contiguous events |
+| Cargo features | All nine selections and lightweight normal dependency graphs passed |
+| Clippy / rustdoc / Rust minimum | Warnings denied; Rust 1.97.0 checked all targets/features |
+| Portable Python wheel | All 49 tests passed |
+| Independent Python source-archive wheel | All 49 tests passed |
+| Engine/campaign/recovery/reproduction/seal integration | All 16 passed together in 228.989 seconds |
+| TLS object-service fault integration | All four passed in 54.912 seconds |
+| Complete nested-package regression | Exact six observations, unchanged input, nine raw keys sealed, processed readback after workspace/interpreter removal |
+| Standalone Cargo package | Clean-source all-feature publication dry run passed |
+| Distribution metadata, documentation and formatting | Passed |
+
+The [compact record](patch-0.18.1-validation.json) retains counts and environment
+details. The [source CI run](https://github.com/dingyisun0101/Scientific-Workflow/actions/runs/46217826290) passed every stage, including the new complete prefix-layout regression and final installed-wheel checks. This evidence uses local
+TLS and native Drive API emulators, not live provider accounts; it does not measure
+the user's scientific campaign throughput or mounted-network durability. No
+downstream scientific checkout or active campaign was changed.
+
+## Publication
+
+The qualified source prepares Rust 0.18.1 and coordinated Python 0.7.2 assets.
+Publication and archive verification are recorded after the CI gate passes.
+The macro helper remains 0.2.2. No old package is yanked or deleted; the
+[retirement plan](crate-retirement-plan.md) remains a separate proposed operation.
