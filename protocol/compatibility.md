@@ -1,7 +1,7 @@
 # Compatibility
 
 The machine-readable compatibility.json is authoritative for coordinated versions.
-Current Rust core 0.17.1 and Python 0.7.0 require study schema 2, campaign schema 1,
+Current Rust core 0.18.0 and Python 0.7.1 require study schema 2, campaign schema 1,
 socket protocol 1, run manifest v1, task result v3 and task-input checksum anchors v1.
 Program workspaces remain v2, recording readers support v7/v8, and NPY uses v3.
 Rust writes the supported recording version selected by observation requirements.

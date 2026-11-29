@@ -2,7 +2,7 @@
 
 Read this file before creating, configuring, running, analyzing, or migrating a
 Workflow application. Framework maintainers also read [../AGENTS.md](../AGENTS.md).
-Current contracts are Rust 0.17.1 / Python 0.7.0; follow [migration.md](migration.md)
+Current contracts are Rust 0.18.0 / Python 0.7.1; follow [migration.md](migration.md)
 for the fully breaking upgrade.
 
 ## Scientific ownership
@@ -68,3 +68,16 @@ For this generation use macro crate 0.2.2 with unchanged #[execution_unit]
 syntax. NPY conversion requires NumPy 2.5.5+ and threadpoolctl 3.8+; source builds
 use Maturin 1.16+. Install the coordinated Python 0.7 companion, including its native extension. Dependency qualification is recorded in
 [../upstream.md](../upstream.md).
+
+## Feature-selected package and progress
+
+Use `scientific-workflow` for runtime, protocol, client and binaries. Disable
+defaults for client/protocol/dashboard-only consumers; select `cli`/`dashboard`
+for installed tools. The optional procedural macro implementation is the only
+separate maintained Rust helper. Python builds its bridge from the same package.
+Do not introduce new family packages. Progress is coalesced telemetry, not an
+iteration-complete audit log; lifecycle records and scientific observations retain
+their separate durability contracts. Include many-task/slow-storage contention
+checks when changing progress. Follow [0.18 migration](migration-0.18.md) and the
+[registry retirement plan](crate-retirement-plan.md); registry removal is a separate
+action, not a way to fix local lockfiles.

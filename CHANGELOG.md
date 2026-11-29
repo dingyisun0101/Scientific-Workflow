@@ -1,5 +1,18 @@
 # Changelog
 
+## Rust 0.18.0 / Python 0.7.1 — 2026-11-28
+
+- Consolidate protocol, client, controller, dashboard and native Python bridge in
+  `scientific-workflow`; Cargo features select runtime/client/tools/Python. Retain
+  the unchanged optional 0.2.2 attribute-macro implementation only.
+- Coalesce bounded progress/allocation telemetry on one background worker; remove
+  disk/provider operations and full-status serialization from scientific progress
+  and the shared status lock. Buffer atomic JSON writes, retaining flush/fsync,
+  lifecycle durability, control acknowledgement and terminal publication barriers.
+- Preserve configuration, recording, NPY, task receipt and socket wire generations.
+  Coordinate package migration, feature checks, contention tests and registry
+  retirement planning. Old published packages remain available pending that plan.
+
 ## Rust 0.17.1 — 2026-11-28 / Python 0.7.0 unchanged
 
 - Update the exact PiP development fixture to published 4.2.0-alpha after

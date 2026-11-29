@@ -1,0 +1,79 @@
+{
+  "review_date_America_Los_Angeles": "2026-11-28",
+  "view": "public latest reverse-dependency API; deletion additionally checks historical versions",
+  "packages": {
+    "scientific-workflow": {
+      "total": 3,
+      "dependents": [
+        {
+          "name": "general-lotka-volterra-rs",
+          "version": "0.21.0",
+          "requirement": "^0.17.1"
+        },
+        {
+          "name": "ecological-state-toolkit",
+          "version": "0.16.0",
+          "requirement": "^0.17.1"
+        },
+        {
+          "name": "scientific-workflow-cli",
+          "version": "0.1.0",
+          "requirement": "^0.17.0"
+        }
+      ]
+    },
+    "scientific-workflow-protocol": {
+      "total": 2,
+      "dependents": [
+        {
+          "name": "scientific-workflow",
+          "version": "0.17.1",
+          "requirement": "^0.1.0"
+        },
+        {
+          "name": "scientific-workflow-client",
+          "version": "0.1.0",
+          "requirement": "^0.1.0"
+        }
+      ]
+    },
+    "scientific-workflow-client": {
+      "total": 3,
+      "dependents": [
+        {
+          "name": "scientific-workflow",
+          "version": "0.17.1",
+          "requirement": "^0.1.0"
+        },
+        {
+          "name": "scientific-workflow-cli",
+          "version": "0.1.0",
+          "requirement": "^0.1.0"
+        },
+        {
+          "name": "scientific-workflow-dashboard",
+          "version": "0.1.0",
+          "requirement": "^0.1.0"
+        }
+      ]
+    },
+    "scientific-workflow-cli": {
+      "total": 0,
+      "dependents": []
+    },
+    "scientific-workflow-dashboard": {
+      "total": 0,
+      "dependents": []
+    },
+    "scientific-workflow-macros": {
+      "total": 1,
+      "dependents": [
+        {
+          "name": "scientific-workflow",
+          "version": "0.17.1",
+          "requirement": "^0.2.2"
+        }
+      ]
+    }
+  }
+}

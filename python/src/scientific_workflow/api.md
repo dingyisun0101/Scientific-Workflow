@@ -1,4 +1,4 @@
-# Python API — 0.7.0
+# Python API — 0.7.1
 
 ## Basic API
 

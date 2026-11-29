@@ -1,6 +1,6 @@
 use std::{
     fs::{File, OpenOptions},
-    io::{self, Write},
+    io::{self, BufWriter, Write},
     path::Path,
 };
 pub(crate) fn run_id() -> String {
@@ -27,13 +27,16 @@ pub(crate) fn atomic_json(path: &Path, value: &impl serde::Serialize) -> io::Res
         .ok_or_else(|| io::Error::other("missing parent"))?;
     std::fs::create_dir_all(parent)?;
     let temp = parent.join(format!(".tmp-{}-{}", std::process::id(), run_id()));
-    let mut f = OpenOptions::new()
+    let f = OpenOptions::new()
         .write(true)
         .create_new(true)
         .open(&temp)?;
     let result = (|| {
-        serde_json::to_writer_pretty(&mut f, value).map_err(io::Error::other)?;
-        f.write_all(b"\n")?;
+        let mut buffered = BufWriter::with_capacity(64 * 1024, &f);
+        serde_json::to_writer_pretty(&mut buffered, value).map_err(io::Error::other)?;
+        buffered.write_all(b"\n")?;
+        buffered.flush()?;
+        drop(buffered);
         f.sync_all()?;
         drop(f);
         std::fs::rename(&temp, path)?;

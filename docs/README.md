@@ -1,6 +1,6 @@
 # Documentation
 
-Current generation: Rust 0.17.1, Python 0.7.0, study schema 2, campaign schema 1.
+Current generation: Rust 0.18.0, Python 0.7.1, study schema 2, campaign schema 1.
 
 1. [Overview](guide/1-overview.md)
 2. [Installation](guide/2-installation.md)
@@ -20,3 +20,5 @@ migration documents are historical. See [module ownership](target-architecture.m
 [output layout](reference/output-layout.md), [storage](reference/storage.md),
 [sealing](reference/sealing.md), [tests](tests.md), [setup](setup.md),
 [examples](examples.md), and [troubleshooting](troubleshooting.md).
+
+[Cargo features and package migration](migration-0.18.md) · [Journal qualification](release-0.18-validation.md) · [Registry retirement plan](crate-retirement-plan.md)

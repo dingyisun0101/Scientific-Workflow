@@ -1,6 +1,6 @@
-# scientific-workflow-protocol
+# Workflow protocols
 
-Version 0.1.0; Linux; Rust 1.97+.
+Rust `scientific_workflow::protocol` in scientific-workflow 0.18.0; socket wire version 1.
 
 Independent socket contracts: UTC identities, bounded length-prefixed JSON, requests, responses, events and status. It has no dependency on the engine.
 

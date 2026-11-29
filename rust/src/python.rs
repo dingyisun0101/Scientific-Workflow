@@ -5,16 +5,14 @@ fn error(e: impl std::fmt::Display) -> PyErr {
     PyOSError::new_err(e.to_string())
 }
 #[pyclass]
-struct Archive(scientific_workflow::artifact::RunArchive);
+struct Archive(crate::artifact::RunArchive);
 #[pymethods]
 impl Archive {
     #[new]
     fn new(py: Python<'_>, location: &str, run_id: &str) -> PyResult<Self> {
         py.detach(|| {
             let location = serde_json::from_str(location).map_err(error)?;
-            Ok(Self(
-                scientific_workflow::open_run(&location, run_id).map_err(error)?,
-            ))
+            Ok(Self(crate::open_run(&location, run_id).map_err(error)?))
         })
     }
     fn manifest(&self, py: Python<'_>) -> PyResult<String> {
@@ -69,7 +67,7 @@ impl ArtifactReader {
     }
 }
 #[pyclass]
-struct Lease(Option<scientific_workflow::artifact::MaterializationLease>);
+struct Lease(Option<crate::artifact::MaterializationLease>);
 #[pymethods]
 impl Lease {
     fn path(&self) -> PyResult<String> {
@@ -90,7 +88,7 @@ fn open_reference(py: Python<'_>, location: &str, reference: &str) -> PyResult<A
         let location = serde_json::from_str(location).map_err(error)?;
         let reference = serde_json::from_str(reference).map_err(error)?;
         Ok(ArtifactReader(Mutex::new(
-            scientific_workflow::artifact::open_reference(&location, &reference).map_err(error)?,
+            crate::artifact::open_reference(&location, &reference).map_err(error)?,
         )))
     })
 }

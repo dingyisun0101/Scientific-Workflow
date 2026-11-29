@@ -1,8 +1,12 @@
+mod progress;
+mod state;
+#[cfg(test)]
+mod tests;
+use crate::protocol::{Event, Outcome, Status, VERSION};
 use crate::{
     runtime::{PresentationFailure, RunControl, RuntimeEvent, RuntimeObserver},
     storage::{Store, atomic_json, utc_now},
 };
-use scientific_workflow_protocol::{Event, Outcome, Status, VERSION};
 use serde_json::{Value, json};
 use std::{
     io::{self},
@@ -22,6 +26,8 @@ pub(crate) struct Inner {
     start: Instant,
     active_start: Instant,
     remote: Mutex<u64>,
+    writer: Mutex<()>,
+    pending: Mutex<progress::Pending>,
     pub(crate) committed: std::sync::atomic::AtomicU64,
 }
 impl EngineJournal {
@@ -54,9 +60,35 @@ impl EngineJournal {
             start: Instant::now(),
             active_start,
             remote: Mutex::new(0),
+            writer: Mutex::new(()),
+            pending: Mutex::new(progress::Pending::default()),
             committed: std::sync::atomic::AtomicU64::new(0),
         }));
         this.record("engine_started", json!({"pid":std::process::id()}))?;
+        let weak = Arc::downgrade(&this.0);
+        std::thread::Builder::new()
+            .name("workflow-journal".into())
+            .spawn(move || {
+                loop {
+                    std::thread::sleep(progress::INTERVAL);
+                    let Some(inner) = weak.upgrade() else { break };
+                    let journal = Self(inner);
+                    match journal.record_local(None) {
+                        Ok(sequence) => {
+                            journal.0.control.storage_pressure("journal_local", true);
+                            if journal
+                                .0
+                                .committed
+                                .load(std::sync::atomic::Ordering::Acquire)
+                                < sequence
+                            {
+                                let _ = journal.flush_remote(sequence);
+                            }
+                        }
+                        Err(_) => journal.0.control.storage_pressure("journal_local", false),
+                    }
+                }
+            })?;
         Ok(this)
     }
     pub(crate) fn snapshot(&self) -> Status {
@@ -80,132 +112,117 @@ impl EngineJournal {
         status
     }
     pub(crate) fn record(&self, kind: &str, data: Value) -> io::Result<()> {
-        let sequence = self.record_local(kind, data)?;
+        if progress::coalescible(kind) {
+            self.0
+                .pending
+                .lock()
+                .map_err(|_| io::Error::other("progress lock poisoned"))?
+                .insert(kind, data);
+            return Ok(());
+        }
+        let sequence = self.record_local(Some((kind, data)))?;
         self.flush_remote(sequence)
     }
     pub(crate) fn record_control(&self, kind: &str, data: Value) -> io::Result<()> {
-        let sequence = self.record_local(kind, data)?;
-        let this = self.clone();
-        std::thread::spawn(move || {
-            let _ = this.flush_remote(sequence);
-        });
+        // A control acknowledgement requires local durability, never remote health.
+        // The single background worker publishes it without per-command threads.
+        self.record_local(Some((kind, data)))?;
         Ok(())
     }
-    fn record_local(&self, kind: &str, data: Value) -> io::Result<u64> {
+    fn record_local(&self, event: Option<(&str, Value)>) -> io::Result<u64> {
+        let _writer = self
+            .0
+            .writer
+            .lock()
+            .map_err(|_| io::Error::other("writer lock poisoned"))?;
+        let pending = self
+            .0
+            .pending
+            .lock()
+            .map_err(|_| io::Error::other("progress lock poisoned"))?
+            .take();
         let mut status = self
             .0
             .state
             .lock()
-            .map_err(|_| io::Error::other("journal lock poisoned"))?;
-        status.control = self.0.control.status().into();
-        status.sequence += 1;
-        status.updated_at = utc_now();
-        status.wall_ms = self.0.start.elapsed().as_millis() as u64;
-        status.active_ms = self
-            .0
-            .control
-            .now()
-            .saturating_duration_since(self.0.active_start)
-            .as_millis() as u64;
-        status.pause_reason = if self.0.control.storage_paused() {
-            Some("storage_pressure".into())
-        } else if self.0.control.disk_paused() {
-            Some("disk_pressure".into())
-        } else if self.0.control.paused() {
-            Some("manual".into())
-        } else {
-            None
-        };
-        if kind == "engine_running" {
-            status.outcome = Outcome::Running;
+            .map_err(|_| io::Error::other("journal lock poisoned"))?
+            .clone();
+        if status.outcome.terminal() || (pending.is_empty() && event.is_none()) {
+            return Ok(status.sequence);
         }
-        if kind == "study_started" {
-            status.study = data["study"].as_str().map(str::to_owned);
-        }
-        if kind == "engine_completed" {
-            status.outcome = Outcome::Completed;
-        }
-        if kind == "engine_failed" {
-            status.outcome = Outcome::Failed;
-            status.message = data["reason"].as_str().map(str::to_owned);
-        }
-        if kind == "engine_cancelled" {
-            status.outcome = Outcome::Cancelled;
-        }
-        if kind == "thread_allocations" {
-            status.allocations = data.clone();
-        }
-        if let (Some(identity), Some(replicate)) =
-            (data["identity"].as_str(), data["replicate"].as_u64())
-        {
-            let key = format!(
-                "{}/{replicate}/{identity}",
-                status.study.as_deref().unwrap_or("study")
-            );
-            let active_ms = status.active_ms;
-            let task = status.tasks.entry(key).or_insert_with(|| json!({}));
-            if let Some(fields) = data.as_object() {
-                for (k, v) in fields {
-                    task[k] = v.clone();
-                }
-            }
-            task["event"] = kind.into();
-            if kind == "task_started" {
-                task["active_ms_start"] = active_ms.into();
-            }
-            let done = task["iteration"]
-                .as_u64()
-                .or_else(|| task["completed"].as_u64());
-            let total = task["target_iteration"]
-                .as_u64()
-                .or_else(|| task["total"].as_u64());
-            if let (Some(done), Some(total), Some(start)) =
-                (done, total, task["active_ms_start"].as_u64())
-            {
-                let elapsed = active_ms.saturating_sub(start) as f64 / 1000.;
-                if done > 0 && elapsed > 0. {
-                    task["throughput_per_second"] = (done as f64 / elapsed).into();
-                    task["eta_seconds"] =
-                        (total.saturating_sub(done) as f64 * elapsed / done as f64).into();
-                }
-            }
-        }
-        // The durable event log retains every task; snapshots stay bounded.
-        while !status.tasks.is_empty()
-            && (status.tasks.len() > 512
-                || serde_json::to_vec(&*status)
-                    .map_err(io::Error::other)?
-                    .len()
-                    > 2 * 1024 * 1024)
-        {
-            let key = status
-                .tasks
+        let result = (|| {
+            let mut events = Vec::with_capacity(pending.len() + usize::from(event.is_some()));
+            for (kind, data) in pending
                 .iter()
-                .find(|(_, v)| {
-                    matches!(
-                        v["event"].as_str(),
-                        Some("task_completed" | "task_failed" | "task_reused")
-                    )
-                })
-                .or_else(|| status.tasks.iter().next())
-                .unwrap()
+                .map(|p| (p.kind.as_str(), &p.data))
+                .chain(event.as_ref().map(|(kind, data)| (*kind, data)))
+            {
+                state::apply(
+                    &mut status,
+                    kind,
+                    data,
+                    &self.0.control,
+                    self.0.start,
+                    self.0.active_start,
+                );
+                events.push(Event {
+                    sequence: status.sequence,
+                    at: status.updated_at.clone(),
+                    kind: kind.into(),
+                    data: data.clone(),
+                });
+            }
+            // Full snapshot sizing/serialization and every disk operation are outside
+            // the state and producer-queue locks. Keep all lifecycle events in replay.
+            while !status.tasks.is_empty()
+                && (status.tasks.len() > 512
+                    || serde_json::to_vec(&status).map_err(io::Error::other)?.len()
+                        > 2 * 1024 * 1024)
+            {
+                let key = status
+                    .tasks
+                    .iter()
+                    .find(|(_, v)| {
+                        matches!(
+                            v["event"].as_str(),
+                            Some("task_completed" | "task_failed" | "task_reused")
+                        )
+                    })
+                    .or_else(|| status.tasks.iter().next())
+                    .unwrap()
+                    .0
+                    .clone();
+                status.tasks.remove(&key);
+            }
+            let records = self.0.root.join("records");
+            for event in &events {
+                atomic_json(
+                    &records.join(format!("event-{:012}.json", event.sequence)),
+                    event,
+                )?;
+            }
+            atomic_json(&records.join("status.json"), &status)?;
+            let sequence = status.sequence;
+            // Expose only locally durable sequences; replay never races unwritten files.
+            *self
                 .0
-                .clone();
-            status.tasks.remove(&key);
+                .state
+                .lock()
+                .map_err(|_| io::Error::other("journal lock poisoned"))? = status;
+            self.0.wake.notify_all();
+            Ok(sequence)
+        })();
+        if result.is_err() {
+            let mut queue = self
+                .0
+                .pending
+                .lock()
+                .unwrap_or_else(std::sync::PoisonError::into_inner);
+            for entry in pending {
+                queue.restore(entry);
+            }
         }
-        let event = Event {
-            sequence: status.sequence,
-            at: status.updated_at.clone(),
-            kind: kind.into(),
-            data,
-        };
-        let records = self.0.root.join("records");
-        let segment = records.join(format!("event-{:012}.json", event.sequence));
-        atomic_json(&segment, &event)?;
-        atomic_json(&records.join("status.json"), &*status)?;
-        let sequence = status.sequence;
-        self.0.wake.notify_all();
-        Ok(sequence)
+        result
     }
     fn flush_remote(&self, required: u64) -> io::Result<()> {
         let mut acknowledged = self
@@ -267,10 +284,7 @@ impl EngineJournal {
             match operation {
                 Ok(()) => {
                     self.0.control.storage_pressure("journal", true);
-                    self.0
-                        .committed
-                        .store(snapshot.sequence, std::sync::atomic::Ordering::Release);
-                    self.0.wake.notify_all();
+                    self.acknowledge(snapshot.sequence)?;
                     if snapshot.sequence >= required {
                         return Ok(());
                     }
@@ -289,6 +303,20 @@ impl EngineJournal {
                 }
             }
         }
+    }
+    fn acknowledge(&self, sequence: u64) -> io::Result<()> {
+        // Wait tests the terminal state and this cursor under the state mutex.
+        // Publishing the cursor under that same mutex prevents a lost final wake.
+        let _state = self
+            .0
+            .state
+            .lock()
+            .map_err(|_| io::Error::other("journal lock poisoned"))?;
+        self.0
+            .committed
+            .store(sequence, std::sync::atomic::Ordering::Release);
+        self.0.wake.notify_all();
+        Ok(())
     }
     pub(crate) fn events(&self, after: u64) -> io::Result<Vec<Event>> {
         let last = self.snapshot().sequence;
@@ -343,6 +371,7 @@ impl RuntimeObserver for EngineJournal {
         self.0.control.clone()
     }
     fn finish(&self) -> Result<(), PresentationFailure> {
+        self.flush_remote(self.record_local(None)?)?;
         Ok(())
     }
 }

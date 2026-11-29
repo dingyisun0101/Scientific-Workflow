@@ -1,10 +1,10 @@
-# scientific-workflow 0.7.0
+# scientific-workflow 0.7.1
 
 Python 3.14+ companion for verified recordings, portable artifacts, captured task
-context, socket clients, and NumPy conversion. The package builds a Rust native
-bridge with Maturin 1.16+; install `.[npy]` for NumPy 2.5.5+ and threadpoolctl 3.8+
-conversion support. Version 0.7.0 is coordinated with Rust 0.17. Download the wheel
-from the [v0.17.0 release assets](https://github.com/dingyisun0101/Scientific-Workflow/releases/tag/v0.17.0)
+context, socket clients, and NumPy conversion. The package builds its native
+bridge from the main Rust crate's `python` feature with Maturin 1.16+; install `.[npy]` for NumPy 2.5.5+ and threadpoolctl 3.8+
+conversion support. Version 0.7.1 is coordinated with Rust 0.18. Download the wheel
+from the [v0.18.0 release assets](https://github.com/dingyisun0101/Scientific-Workflow/releases/tag/v0.18.0)
 and install it as shown below. The Linux x86_64 wheel
 uses Python 3.14's stable ABI and requires glibc 2.28+. Source installation needs
 Rust 1.97+; from a repository checkout use `python -m pip install './python[npy]'`.
@@ -27,7 +27,10 @@ or TaskContext. Required study inputs now include runtime.json. See
 and [Python API](src/scientific_workflow/api.md). Source-only imports do not replace
 installing the native extension.
 
-The tested Python 0.7.0 wheel and source archive are also available in the
-[v0.17.0 release assets](https://github.com/dingyisun0101/Scientific-Workflow/releases/tag/v0.17.0),
+The tested Python 0.7.1 wheel and source archive are also available in the
+[v0.18.0 release assets](https://github.com/dingyisun0101/Scientific-Workflow/releases/tag/v0.18.0),
 with SHA256SUMS. While PyPI upload awaits its publishing credential, install the
-downloaded wheel with `python -m pip install 'scientific_workflow-0.7.0-cp314-abi3-manylinux_2_28_x86_64.whl[npy]'`.
+downloaded wheel with `python -m pip install 'scientific_workflow-0.7.1-cp314-abi3-manylinux_2_28_x86_64.whl[npy]'`.
+
+Python 0.7.1 preserves the 0.7 API. The former separate native Cargo package is
+removed; source builds use the consolidated crate in `../rust`.

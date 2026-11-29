@@ -161,7 +161,7 @@ impl ReproductionRunner for CapturedReproducer {
         }
         let handle: RunHandle = serde_json::from_slice(&output.stdout).map_err(io::Error::other)?;
         let status = handle.wait()?;
-        if status.outcome != scientific_workflow_protocol::Outcome::Completed {
+        if status.outcome != crate::protocol::Outcome::Completed {
             return Err(io::Error::other(format!(
                 "full captured replay ended {:?}: {}",
                 status.outcome,
@@ -296,7 +296,7 @@ fn rewrite_json_tree(
 }
 fn products(archive: &RunArchive, prefix: &str) -> serde_json::Value {
     let products=archive.manifest().artifacts.iter().filter(|(key,r)|r.role==ArtifactRole::Processed && key.starts_with(prefix) && !archive.manifest().removed.contains(key)).map(|(key,r)|{
-        let relative=key.strip_prefix(prefix).unwrap();let canonical=relative.split('/').filter(|part|scientific_workflow_protocol::RunId::try_from((*part).to_owned()).is_err()).collect::<Vec<_>>().join("/");
+        let relative=key.strip_prefix(prefix).unwrap();let canonical=relative.split('/').filter(|part|crate::protocol::RunId::try_from((*part).to_owned()).is_err()).collect::<Vec<_>>().join("/");
         serde_json::json!({"key":canonical,"artifact":crate::artifact::ArtifactLocator{storage:archive.store.location.clone(),run_id:archive.manifest().run_id.clone(),prefix:key.clone()},"sha256":r.sha256,"bytes":r.bytes})
     }).collect::<Vec<_>>();
     serde_json::json!({"storage":archive.store.location,"run_id":archive.manifest().run_id,"prefix":prefix,"products":products})

@@ -1,3 +1,4 @@
+use crate::protocol::{Outcome, Status};
 use crate::{
     WorkflowError,
     artifact::{ArtifactRole, RunManifest, StorageLocation},
@@ -5,7 +6,6 @@ use crate::{
     study::StudyPlan,
     workspace::WorkspaceLease,
 };
-use scientific_workflow_protocol::{Outcome, Status};
 use serde::{Deserialize, Serialize};
 use std::{
     io,
@@ -31,8 +31,8 @@ pub struct RunHandle {
 }
 impl RunHandle {
     /// Connects to a live engine without owning its lifecycle.
-    pub fn client(&self) -> io::Result<scientific_workflow_client::RunClient> {
-        scientific_workflow_client::RunClient::connect(&self.socket)
+    pub fn client(&self) -> io::Result<crate::client::RunClient> {
+        crate::client::RunClient::connect(&self.socket)
     }
     /// Waits for a terminal outcome; a stale running snapshot never implies success.
     pub fn wait(&self) -> io::Result<Status> {
@@ -161,7 +161,7 @@ impl Drop for StartupRecord {
         }
         self.manifest.outcome = Outcome::Failed;
         let status = Status {
-            version: scientific_workflow_protocol::VERSION,
+            version: crate::protocol::VERSION,
             run_id: self.manifest.run_id.clone(),
             sequence: 0,
             updated_at: crate::storage::utc_now(),

@@ -23,7 +23,7 @@ pub struct RunManifest {
     /// Capture finished before the first scientific task starts.
     pub capture_complete: bool,
     /// A final outcome, distinct from current engine liveness.
-    pub outcome: scientific_workflow_protocol::Outcome,
+    pub outcome: crate::protocol::Outcome,
     /// Declared raw keys intentionally removed by sealing.
     pub removed: Vec<String>,
 }
@@ -37,8 +37,7 @@ pub struct RunArchive {
 impl RunArchive {
     /// Opens a run from a configured backend without consulting the registry.
     pub fn open(location: &StorageLocation, run_id: &str) -> io::Result<Self> {
-        let _: scientific_workflow_protocol::RunId =
-            run_id.to_owned().try_into().map_err(io::Error::other)?;
+        let _: crate::protocol::RunId = run_id.to_owned().try_into().map_err(io::Error::other)?;
         let store = Store::open(location)?;
         let manifest: RunManifest = store.json(&format!("{run_id}/manifest.json"))?;
         if manifest.format != "scientific-workflow-run.v1" || manifest.run_id != run_id {

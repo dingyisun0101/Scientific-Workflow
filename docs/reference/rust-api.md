@@ -1,6 +1,6 @@
 # Rust public API map
 
-| Module root / package | Public responsibility |
+| Module root | Public responsibility |
 | --- | --- |
 | scientific_workflow | run, check, start, RunHandle, WorkflowError; open_run, reproduction and seal facades; ordinary unit types |
 | study | immutable StudyPlan and borrowed plan summaries |
@@ -12,10 +12,12 @@
 | provenance | reproduction integrity reports |
 | registry | derived query/rebuild records |
 | seal | preview/evidence/report contracts and ReproductionRunner port |
-| scientific-workflow-protocol | framing, requests, events, status and version |
-| scientific-workflow-client | socket RunClient |
+| protocol (feature `protocol`) | framing, requests, events, status and version |
+| client (feature `client`) | socket RunClient |
 
 Engine, runtime, storage transports and workspace implementation are private.
 Public and crate-private peer exports pass through owning roots; implementation
 children are private. Scientific applications should not depend on internal paths.
 The Python native bridge consumes the same public artifact SDK.
+
+All rows belong to `scientific-workflow`; see the [Cargo feature matrix](../migration-0.18.md). CLI and dashboard are feature-selected binaries in that package.

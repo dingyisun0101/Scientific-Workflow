@@ -1,5 +1,5 @@
 use super::EngineJournal;
-use scientific_workflow_protocol::{Command, Request, Response, VERSION, read_frame, write_frame};
+use crate::protocol::{Command, Request, Response, VERSION, read_frame, write_frame};
 use std::{
     io,
     os::unix::{

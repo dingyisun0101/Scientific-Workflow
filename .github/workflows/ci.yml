@@ -25,7 +25,7 @@ jobs:
           cargo clippy --workspace --all-targets --all-features --locked -- -D warnings
       - name: Build linked runners and native companion
         run: |
-          cargo build --workspace --locked
+          cargo build --workspace --features scientific-workflow/full --locked
           python -m pip install './python[npy]'
       - name: Rust and scientific regression
         run: |
@@ -44,9 +44,10 @@ jobs:
         run: |
           cargo doc --workspace --all-features --no-deps --locked
           python scripts/check_docs.py
+          python scripts/check_features.py
       - name: Package and installed wheel
         run: |
-          cargo package --workspace --exclude scientific-workflow-python --exclude workflow-standalone-study --exclude attractor-2d --exclude workflow-dependency-pipeline --list --locked
+          cargo package --workspace --exclude workflow-standalone-study --exclude attractor-2d --exclude workflow-dependency-pipeline --list --locked
           python -m build python
           python -m pip install --force-reinstall --no-deps python/dist/*.whl
           python -m unittest discover -s python/tests -v

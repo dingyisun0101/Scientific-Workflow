@@ -75,10 +75,15 @@ impl From<RunId> for String {
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Outcome {
+    /// Input capture or engine startup is still in progress.
     Starting,
+    /// Execution is active or waiting for its final authoritative commit.
     Running,
+    /// Execution and the final authoritative commit succeeded.
     Completed,
+    /// Execution ended with a failure.
     Failed,
+    /// Cooperative cancellation ended execution.
     Cancelled,
 }
 impl Outcome {

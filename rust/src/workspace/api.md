@@ -1,4 +1,4 @@
-# Workspace API — Rust 0.17.1
+# Workspace API — Rust 0.18.0
 
 Private bounded local capture, queues, spools, materializations and process guards.
 

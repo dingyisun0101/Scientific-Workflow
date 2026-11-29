@@ -1,4 +1,4 @@
-# Config API — Rust 0.17.1
+# Config API — Rust 0.18.0
 
 Strict authored JSON parsing, immutable snapshots, expansion and environment resolution.
 

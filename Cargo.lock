@@ -1381,49 +1381,23 @@ dependencies = [
 
 [[package]]
 name = "scientific-workflow"
-version = "0.17.1"
+version = "0.18.0"
 dependencies = [
+ "crossterm",
  "erased-serde",
  "fs4",
  "inventory",
  "libc",
  "physics_in_parallel",
+ "pyo3",
  "rayon",
  "reqwest",
- "scientific-workflow-client",
  "scientific-workflow-macros",
- "scientific-workflow-protocol",
  "serde",
  "serde_json",
  "sha2",
  "thiserror",
  "time",
-]
-
-[[package]]
-name = "scientific-workflow-cli"
-version = "0.1.0"
-dependencies = [
- "scientific-workflow",
- "scientific-workflow-client",
- "serde_json",
-]
-
-[[package]]
-name = "scientific-workflow-client"
-version = "0.1.0"
-dependencies = [
- "scientific-workflow-protocol",
- "serde_json",
-]
-
-[[package]]
-name = "scientific-workflow-dashboard"
-version = "0.1.0"
-dependencies = [
- "crossterm",
- "scientific-workflow-client",
- "serde_json",
 ]
 
 [[package]]
@@ -1433,23 +1407,6 @@ dependencies = [
  "proc-macro2",
  "quote",
  "syn 3.0.10",
-]
-
-[[package]]
-name = "scientific-workflow-protocol"
-version = "0.1.0"
-dependencies = [
- "serde",
- "serde_json",
-]
-
-[[package]]
-name = "scientific-workflow-python"
-version = "0.7.0"
-dependencies = [
- "pyo3",
- "scientific-workflow",
- "serde_json",
 ]
 
 [[package]]

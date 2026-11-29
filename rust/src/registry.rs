@@ -13,7 +13,7 @@ pub struct RunRecord {
     /// StudyPlan or campaign.
     pub kind: String,
     /// Last recorded lifecycle outcome; does not establish current liveness.
-    pub outcome: scientific_workflow_protocol::Outcome,
+    pub outcome: crate::protocol::Outcome,
     /// Scientific input fingerprint.
     pub scientific_identity: String,
     /// Whether raw artifacts have intentionally been removed.

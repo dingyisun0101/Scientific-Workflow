@@ -7,7 +7,7 @@ and a declared state schema. Its [runtime policy](../../examples/standalone_stud
 selects headless execution and external storage/workspace locations.
 
 ```sh
-cargo build -p workflow-standalone-study -p scientific-workflow-cli --locked
+cargo build -p workflow-standalone-study -p scientific-workflow --features scientific-workflow/cli --locked
 ./target/debug/workflow check examples/standalone_study --runner ./target/debug/workflow-standalone-study
 ./target/debug/workflow start examples/standalone_study --runner ./target/debug/workflow-standalone-study --wait
 ```

@@ -37,3 +37,21 @@ engine exit. Stale running after process loss is not converted into success.
 Pause/resume/cancel are cooperative. Storage and disk safety gates must recover
 before explicit resume succeeds. Closing a client/dashboard never cancels work.
 The independent dashboard uses these same requests; it owns no engine resources.
+
+## Progress and durability in Rust 0.18
+
+Task/program progress and thread allocations are latest-value telemetry. A single
+background worker coalesces them at a 250 ms cadence while storage is healthy;
+intermediate observations may be superseded. The queue holds at most 512 entries
+and 2 MiB of payload/key bytes plus bounded map overhead. Oversized telemetry or
+excess distinct keys may be discarded. Retained events receive contiguous sequence
+numbers when locally committed; superseded observations receive no sequence.
+
+Lifecycle transitions and program logs remain reliable events. They flush preceding
+pending telemetry and retain local and authoritative durability barriers. Control
+acknowledgements require local durability and use the background publisher for
+authoritative storage, without a new thread per command. Snapshot serialization
+and disk/provider operations run outside the shared status and producer-queue locks.
+Terminal outcomes remain hidden until authoritative records are acknowledged.
+Local write failure retries pending latest values without exposing unwritten replay
+sequences; storage recovery still requires explicit resume after a safety pause.

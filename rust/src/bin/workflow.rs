@@ -60,7 +60,7 @@ fn run() -> Result<(), WorkflowError> {
                 if args.iter().any(|s| s == "--wait") {
                     let status = handle.wait()?;
                     println!("{}", serde_json::to_string(&status)?);
-                    if status.outcome != scientific_workflow_client::Outcome::Completed {
+                    if status.outcome != scientific_workflow::client::Outcome::Completed {
                         return Err(
                             io::Error::other("execution did not complete successfully").into()
                         );
@@ -69,7 +69,7 @@ fn run() -> Result<(), WorkflowError> {
             }
         }
         "status" | "watch" | "pause" | "resume" | "cancel" | "wait" => {
-            let client = scientific_workflow_client::RunClient::connect(required(&args, 1)?)?;
+            let client = scientific_workflow::client::RunClient::connect(required(&args, 1)?)?;
             if command == "watch" {
                 let mut cursor = 0;
                 loop {
@@ -93,7 +93,7 @@ fn run() -> Result<(), WorkflowError> {
                 };
                 println!("{}", serde_json::to_string(&status)?);
                 if command == "wait"
-                    && status.outcome != scientific_workflow_client::Outcome::Completed
+                    && status.outcome != scientific_workflow::client::Outcome::Completed
                 {
                     return Err(io::Error::other("execution did not complete successfully").into());
                 }

@@ -52,3 +52,10 @@ suite, socket and campaign integration, storage conformance and fault tests, Pyt
 readers/converters, package checks, formatting, linting, and documentation checks.
 Use isolated temporary test destinations. Record whether a provider was tested
 through its local API emulator or a real account; do not imply live validation.
+
+Maintain one public feature-selected `scientific-workflow` package and the allowed
+procedural macro helper. Client/protocol/dashboard-only builds must exclude the
+execution/storage/numerical stack when defaults are disabled. The Python extension
+also builds through the main package. Coalesce bounded telemetry off scientific
+stepping; never put full-state serialization or file/provider I/O under the shared
+status lock. Lifecycle/receipt/final publication durability must remain intact.

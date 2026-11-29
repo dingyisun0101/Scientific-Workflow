@@ -1,3 +1,8 @@
+# Current package migration
+
+For 0.17 to 0.18, first follow [feature-selected packaging](migration-0.18.md).
+The configuration and data format generations described below are unchanged.
+
 # Breaking migration to Rust 0.17 / Python 0.7
 
 This generation deliberately rejects the previous configuration layout and task

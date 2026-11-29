@@ -3,12 +3,12 @@ use super::{
     EngineJournal,
     launch::{RunHandle, copy_tree},
 };
+use crate::protocol::Outcome;
 use crate::{
     artifact::{RunManifest, StorageLocation},
     runtime::StudyExecutor,
     storage::{Store, atomic_json},
 };
-use scientific_workflow_protocol::Outcome;
 use std::{io, path::Path, time::Duration};
 pub(super) struct Executor<'a> {
     pub root: &'a Path,

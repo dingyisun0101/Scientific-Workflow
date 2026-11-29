@@ -1,4 +1,4 @@
-# Engine API — Rust 0.17.1
+# Engine API — Rust 0.18.0
 
 Private independent process bootstrap, journal, socket server, campaign bridge and reproduction coordinator.
 
@@ -8,7 +8,13 @@ Root start returns RunHandle after readiness. run handles model-runner command i
 
 ## Advanced API
 
-The journal stores ordered durable events/status independently of viewers, bounds replay and local event retention, and applies remote-health gates. All live controller traffic uses protocol frames.
+The journal coalesces bounded latest-value progress/allocation telemetry on one
+background worker. Lifecycle events, local control acknowledgements and final
+authoritative publication retain durability barriers. Full snapshots and all
+serialization/storage operations stay outside shared status/producer-queue locks.
+Replay retains contiguous committed sequences; superseded telemetry has no sequence.
+Remote-health gates and explicit resume remain in force. All live controller
+traffic uses the public protocol feature.
 
 ## Example
 

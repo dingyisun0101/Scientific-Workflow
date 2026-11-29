@@ -1,4 +1,5 @@
 use super::{EngineJournal, launch::LaunchSpec};
+use crate::protocol::Outcome;
 use crate::{
     WorkflowError,
     artifact::ArtifactRole,
@@ -7,7 +8,6 @@ use crate::{
     workspace::{TransferContext, install},
 };
 use fs4::FileExt;
-use scientific_workflow_protocol::Outcome;
 use std::{
     io,
     path::Path,

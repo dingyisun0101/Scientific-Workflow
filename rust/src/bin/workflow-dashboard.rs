@@ -5,7 +5,7 @@ use crossterm::{
     event::{self, Event, KeyCode},
     terminal::{self, Clear, ClearType, EnterAlternateScreen, LeaveAlternateScreen},
 };
-use scientific_workflow_client::RunClient;
+use scientific_workflow::client::RunClient;
 use std::{
     io::{self, Write},
     time::Duration,

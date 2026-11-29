@@ -232,7 +232,7 @@ pub(crate) fn parse(
                 crate::artifact::validate_key(&locator.prefix).map_err(|e| {
                     ConfigError::invalid(path, "/reproduction/inputs", e.to_string())
                 })?;
-                let _: scientific_workflow_protocol::RunId = locator
+                let _: crate::protocol::RunId = locator
                     .run_id
                     .clone()
                     .try_into()

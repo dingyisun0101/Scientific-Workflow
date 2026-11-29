@@ -1,141 +1,72 @@
-//! Configuration-driven scientific workflow execution.
+//! Scientific Workflow: feature-selected execution, verified artifacts and socket tools.
 //!
-//! An ordinary application defines registered [`ExecutionUnit`]
-//! implementations, writes `wf_configs/study.json`, its declared named
-//! state-schema documents, `wf_configs/runtime.json`, and the central `wf_configs/parameters.json`, then
-//! calls [`run`] with the project root. Workflow infers task
-//! instances, phase membership, identities, output paths, progress boundaries,
-//! recording lifecycle, and execution mechanics.
+//! Default features are `runtime` and `macros`. Use `default-features = false`
+//! with `client` for a lightweight socket SDK, or `protocol` for wire types only.
+//! `cli` builds `workflow`; `dashboard` builds `workflow-dashboard` without the
+//! engine when defaults are disabled. `full` includes all Rust tools. `python`
+//! builds the native companion from this same package. The standalone procedural
+//! macro implementation remains an optional dependency behind `macros`.
 //!
-//! # Ordinary use
-//!
-//! ```no_run
-//! use std::path::Path;
-//!
-//! fn main() -> Result<(), scientific_workflow::WorkflowError> {
-//!     scientific_workflow::run(Path::new("."))
-//! }
-//! ```
-//!
-//! An execution unit carries its stable manifest key at its implementation:
-//!
-//! ```
-//! use serde::Deserialize;
-//! use scientific_workflow::prelude::*;
-//!
-//! #[derive(Deserialize)]
-//! struct Constants { initial: u64, steps: u64 }
-//!
-//! struct ExampleUnit { state: SystemState, target_iteration: u64 }
-//!
-//! #[scientific_workflow::execution_unit("example")]
-//! impl ExecutionUnit for ExampleUnit {
-//!     type Constants = Constants;
-//!
-//!     fn preflight(constants: &Constants, _schema: &SystemStateSchema) -> UnitResult<ObservationPlan> {
-//!         constants.initial.checked_add(constants.steps)
-//!             .ok_or("initial population plus steps exceeds u64")?;
-//!         Ok(ObservationPlan::all_fields())
-//!     }
-//!
-//!     fn initialize(
-//!         constants: Constants,
-//!         schema: &SystemStateSchema,
-//!         _context: &InitializationContext,
-//!     ) -> UnitResult<Self> {
-//!         let mut state = schema.create_empty_state(StateTime::from_iteration(0));
-//!         state.initialize_payload("population", constants.initial)?;
-//!         state.initialize_payload("cumulative_births", 0_u64)?;
-//!         Ok(Self {
-//!             state,
-//!             target_iteration: constants.steps,
-//!         })
-//!     }
-//!
-//!     fn member_count(&self) -> usize { 1 }
-//!     fn member(&self, index: usize) -> Option<MemberView<'_>> {
-//!         (index == 0).then(|| MemberView::new(
-//!             "example",
-//!             &self.state,
-//!             (self.state.time().iteration() >= self.target_iteration)
-//!                 .then_some(MemberCompletion::without_reason()),
-//!             Some(self.target_iteration),
-//!         ))
-//!     }
-//!     fn step(&mut self) -> UnitResult {
-//!         let next_time = self.state.time().checked_advance(None)?;
-//!         let (population, births) = self.state
-//!             .borrow_payloads::<(u64, u64)>(("population", "cumulative_births"))?;
-//!         let next_population = population.checked_add(1).ok_or("population exceeds u64")?;
-//!         let next_births = births.checked_add(1).ok_or("birth count exceeds u64")?;
-//!         let (population, births) = self.state
-//!             .borrow_payloads_mut::<(u64, u64)>(("population", "cumulative_births"))?;
-//!         *population = next_population;
-//!         *births = next_births;
-//!         self.state.replace_time(next_time);
-//!         Ok(())
-//!     }
-//! }
-//! ```
-//!
-//! # Ownership boundaries
-//!
-//! - [`config`] alone reads and parses project JSON and supplies typed execution-unit
-//!   constants.
-//! - [`study`] composes parsed declarations, state semantics, and compiled execution-unit
-//!   registrations into immutable, output-free intent.
-//! - The private runtime consumes a completed StudyPlan and owns active execution/output.
-//! - [`task`] owns execution-unit contracts and automatic lifecycle observation; the crate root re-exports ordinary authoring types.
-//! - [`state`] owns canonical scientific state and schema.
-//! - [`observation`] owns scientific observation meaning, not persistence mechanics.
-//! - [`persistence`] owns automatic durable output and verified reading.
-//! - The engine journals runtime facts and serves the versioned local socket.
-//!   Clients and the independent dashboard consume this protocol.
-//! - [`WorkflowError`] composes complete-workflow StudyPlan/Runtime failures.
-//!
-//! The crate-level [`run`] facade performs the sole ordinary transition from
-//! project root to StudyPlan to Runtime. `StudyPlan` is the ultimate coordinator of
-//! declared intent; runtime is the ultimate coordinator of active execution.
-//! Inspection and embedding integrations import APIs directly from their
-//! owning module roots. [`prelude`] contains only ordinary unit-authoring APIs
-//! and crate conveniences.
-//!
-//! Persistence write construction and output allocation are internal and are
-//! not available to execution-unit authors.
-//!
-//! This crate is pre-1.0 test software and may make coordinated API changes.
+//! Scientific applications register execution units and call `run(Path::new("."))`.
+//! Inputs use `wf_configs/study.json`, `runtime.json`, and `parameters.json`.
+//! Execution, storage and scientific contracts are unchanged by package consolidation.
 
+#![cfg_attr(feature = "macros", doc = include_str!("unit-authoring.md"))]
 #![deny(missing_docs, rustdoc::broken_intra_doc_links)]
 
 extern crate self as scientific_workflow;
 
 #[cfg(test)]
+#[cfg(feature = "runtime")]
 mod composition;
+#[cfg(feature = "runtime")]
 mod error;
 #[cfg(test)]
+#[cfg(feature = "runtime")]
 mod test_support;
 
+#[cfg(feature = "runtime")]
 pub mod config;
+#[cfg(feature = "runtime")]
 pub mod observation;
+#[cfg(feature = "runtime")]
 pub mod persistence;
+#[cfg(feature = "runtime")]
 pub mod prelude;
+#[cfg(feature = "runtime")]
 mod runtime;
+#[cfg(feature = "runtime")]
 pub use runtime::RuntimeError;
+#[cfg(feature = "runtime")]
 pub mod artifact;
+#[cfg(feature = "runtime")]
 pub mod campaign;
+#[cfg(feature = "runtime")]
 mod engine;
+#[cfg(feature = "runtime")]
 pub mod provenance;
+#[cfg(feature = "runtime")]
 pub mod registry;
+#[cfg(feature = "runtime")]
 pub mod seal;
+#[cfg(feature = "runtime")]
 pub mod state;
+#[cfg(feature = "runtime")]
 mod storage;
+#[cfg(feature = "runtime")]
 pub mod study;
+#[cfg(feature = "runtime")]
 pub mod task;
+#[cfg(feature = "runtime")]
 mod workspace;
+#[cfg(feature = "runtime")]
 pub use engine::RunHandle;
 
+#[cfg(feature = "runtime")]
 pub use error::WorkflowError;
+#[cfg(feature = "macros")]
 pub use scientific_workflow_macros::execution_unit;
+#[cfg(feature = "runtime")]
 pub use task::{
     ExecutionUnit, InitializationContext, MemberCompletion, MemberView, SeedError, UnitResult,
 };
@@ -146,11 +77,13 @@ pub use task::{
 /// `--wait` waits for the actual terminal outcome; ordinary launch returns after
 /// socket readiness. Model-linked runners also accept `--workflow-check INPUT`
 /// and `--workflow-start INPUT`. Authored inputs remain unchanged.
+#[cfg(feature = "runtime")]
 pub fn run(project_root: &std::path::Path) -> Result<(), WorkflowError> {
     engine::application(project_root)
 }
 
 /// Validates and expands a study without executing tasks or creating output.
+#[cfg(feature = "runtime")]
 pub fn check(input: &std::path::Path) -> Result<CheckReport, WorkflowError> {
     if input.join("campaign.json").is_file() {
         let plan = campaign::CampaignPlan::load(input)?;
@@ -173,6 +106,7 @@ pub fn check(input: &std::path::Path) -> Result<CheckReport, WorkflowError> {
 }
 /// Validation-only summary. No execution or destination allocation occurs.
 #[derive(Clone, Debug, serde::Serialize, serde::Deserialize)]
+#[cfg(feature = "runtime")]
 pub struct CheckReport {
     /// StudyPlan or campaign.
     pub kind: String,
@@ -185,11 +119,13 @@ pub struct CheckReport {
 }
 
 /// Captures inputs and starts an independent engine, returning after socket readiness.
+#[cfg(feature = "runtime")]
 pub fn start(input: &std::path::Path) -> Result<RunHandle, WorkflowError> {
     engine::start(input)
 }
 
 /// Opens an authoritative run for verified artifact access.
+#[cfg(feature = "runtime")]
 pub fn open_run(
     location: &artifact::StorageLocation,
     id: &str,
@@ -202,6 +138,7 @@ pub fn open_run(
 /// This namespace is public only because procedural macro expansion occurs in
 /// the application crate. It is not a supported application API.
 #[doc(hidden)]
+#[cfg(feature = "runtime")]
 pub mod __private {
     pub use crate::task::ExecutionUnitRegistration;
     pub use inventory;
@@ -209,6 +146,7 @@ pub mod __private {
 
 /// Applies guarded sealing after verifying preservation evidence. Optional replay
 /// uses an explicitly supplied scientific reproduction service.
+#[cfg(feature = "runtime")]
 pub fn seal_run(
     location: &artifact::StorageLocation,
     id: &str,
@@ -220,6 +158,7 @@ pub fn seal_run(
 
 /// Executes the complete captured graph and applies study-defined comparisons.
 /// The verification run is itself retained and sealed after a successful comparison.
+#[cfg(feature = "runtime")]
 pub fn reproduce_run(
     location: &artifact::StorageLocation,
     id: &str,
@@ -233,6 +172,7 @@ pub fn reproduce_run(
 }
 
 /// Seals after an explicitly requested full captured reproduction and scientific comparison.
+#[cfg(feature = "runtime")]
 pub fn seal_run_with_reproduction(
     location: &artifact::StorageLocation,
     id: &str,
@@ -243,3 +183,14 @@ pub fn seal_run_with_reproduction(
     };
     seal::execute(location, id, workspace, Some(&runner))
 }
+
+/// Reconnectable socket controls, independent of execution.
+#[cfg(feature = "client")]
+pub mod client;
+/// Versioned socket framing and wire data, independent of execution.
+#[cfg(feature = "protocol")]
+pub mod protocol;
+#[cfg(feature = "client")]
+pub use client::RunClient;
+#[cfg(feature = "python")]
+mod python;

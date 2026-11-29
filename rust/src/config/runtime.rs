@@ -98,7 +98,7 @@ impl RuntimeSettings {
             run_id, execution, ..
         }) = &settings.reuse_from
         {
-            let _: scientific_workflow_protocol::RunId = run_id
+            let _: crate::protocol::RunId = run_id
                 .clone()
                 .try_into()
                 .map_err(|e| ConfigError::invalid(path, "/reuse_from/run_id", e))?;

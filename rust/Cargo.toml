@@ -1,6 +1,6 @@
 [package]
 name = "scientific-workflow"
-version = "0.17.1"
+version = "0.18.0"
 edition = "2024"
 rust-version = "1.97"
 authors = ["Dingyi Sun"]
@@ -22,21 +22,76 @@ include = [
     "LICENSE",
 ]
 
+[lib]
+crate-type = ["rlib", "cdylib"]
+
+[[bin]]
+name = "workflow"
+path = "src/bin/workflow.rs"
+required-features = ["cli"]
+
+[[bin]]
+name = "workflow-dashboard"
+path = "src/bin/workflow-dashboard.rs"
+required-features = ["dashboard"]
+
+[[test]]
+name = "analysis_workflow"
+path = "tests/analysis_workflow.rs"
+required-features = ["runtime", "macros"]
+
+[[test]]
+name = "dependencies"
+path = "tests/dependencies.rs"
+required-features = ["runtime", "macros"]
+
+[[test]]
+name = "integration_surface"
+path = "tests/integration_surface.rs"
+required-features = ["runtime", "macros"]
+
+[[test]]
+name = "observation_workflow"
+path = "tests/observation_workflow.rs"
+required-features = ["runtime", "macros"]
+
+[[test]]
+name = "state_workflow"
+path = "tests/state_workflow.rs"
+required-features = ["runtime", "macros"]
+
+[[test]]
+name = "task_workflow"
+path = "tests/task_workflow.rs"
+required-features = ["runtime", "macros"]
+
+[features]
+default = ["runtime", "macros"]
+protocol = []
+client = ["protocol"]
+runtime = ["client", "dep:reqwest", "dep:erased-serde", "dep:fs4", "dep:inventory", "dep:libc", "dep:rayon", "dep:sha2", "dep:thiserror", "dep:time"]
+macros = ["runtime", "dep:scientific-workflow-macros"]
+cli = ["runtime"]
+dashboard = ["client", "dep:crossterm"]
+full = ["runtime", "macros", "cli", "dashboard"]
+python = ["runtime", "dep:pyo3"]
+
 [dependencies]
-scientific-workflow-protocol = {path="../protocol",version="0.1.0"}
-scientific-workflow-client = {path="../client",version="0.1.0"}
-reqwest = {version="0.13.5",default-features=false,features=["blocking","json","form","query","rustls"]}
-erased-serde = "0.4.11"
-fs4 = { version = "1.1.0", default-features = false, features = ["sync"] }
-inventory = "0.3.25"
-libc = "0.2.191"
-rayon = "1.12.0"
+reqwest = { optional = true, version="0.13.5",default-features=false,features=["blocking","json","form","query","rustls"]}
+erased-serde = { version = "0.4.11", optional = true }
+fs4 = { optional = true,  version = "1.1.0", default-features = false, features = ["sync"] }
+inventory = { version = "0.3.25", optional = true }
+libc = { version = "0.2.191", optional = true }
+rayon = { version = "1.12.0", optional = true }
 serde = { version = "1.0.229", features = ["derive"] }
 serde_json = { version = "1.0.154", features = ["float_roundtrip", "preserve_order", "raw_value"] }
-sha2 = "0.11.2"
-scientific-workflow-macros = {path="../macros",version="0.2.2"}
-thiserror = "2.0.21"
-time = { version = "0.3.55", features = ["formatting", "parsing"] }
+sha2 = { version = "0.11.2", optional = true }
+scientific-workflow-macros = { optional = true, path="../macros",version="0.2.2"}
+thiserror = { version = "2.0.21", optional = true }
+time = { optional = true,  version = "0.3.55", features = ["formatting", "parsing"] }
+
+crossterm = { version = "0.29.0", optional = true }
+pyo3 = { version = "0.30.1", optional = true, features = ["abi3-py314"] }
 
 [dev-dependencies]
 physics_in_parallel = "=4.2.0-alpha"

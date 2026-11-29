@@ -10,5 +10,8 @@ pub use crate::state::{
 };
 pub use crate::{
     ExecutionUnit, InitializationContext, MemberCompletion, MemberView, SeedError, UnitResult,
-    WorkflowError, execution_unit, run,
+    WorkflowError, run,
 };
+
+#[cfg(feature = "macros")]
+pub use crate::execution_unit;

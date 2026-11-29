@@ -1,6 +1,6 @@
 //! Socket-only controller SDK; it does not link the execution library.
-pub use scientific_workflow_protocol::{Command, Event, Outcome, Response, Status};
-use scientific_workflow_protocol::{Request, VERSION, read_frame, write_frame};
+pub use crate::protocol::{Command, Event, Outcome, Response, Status};
+use crate::protocol::{Request, VERSION, read_frame, write_frame};
 use std::io;
 use std::os::unix::net::UnixStream;
 use std::path::{Path, PathBuf};

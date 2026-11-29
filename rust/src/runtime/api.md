@@ -1,4 +1,4 @@
-# Runtime API — Rust 0.17.1
+# Runtime API — Rust 0.18.0
 
 Private active execution, scheduling, cooperative control, process ownership and task commits.
 
