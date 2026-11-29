@@ -64,8 +64,18 @@ include the last condition-lock fix.
 
 ## Publication
 
-Rust 0.18.0 publication and the v0.18.0 GitHub release follow the qualified source
-commit. Python 0.7.1 wheel/source assets are prepared and qualified. PyPI upload
-still requires its publishing credential; no PyPI publication is claimed here.
+[Rust 0.18.0](https://crates.io/crates/scientific-workflow/0.18.0) is published from
+source commit `69585e58eaea239009f4781e587b164443c71b14`. The registry checksum
+and an independently downloaded archive match the prepared Cargo bytes. The
+[v0.18.0 GitHub release](https://github.com/dingyisun0101/Scientific-Workflow/releases/tag/v0.18.0)
+points at that source commit and contains the exact Rust archive, Python 0.7.1
+wheel/source assets, release manifest and checksums. Every uploaded archive and
+the manifest passed an independent download/checksum verification. The final
+Python archives also passed their installed-wheel and source-build test suites.
+PyPI upload still requires its publishing credential; no PyPI publication is claimed here.
 The unchanged macro helper 0.2.2 is reused. No old package was yanked or deleted;
 see the [separate retirement plan](crate-retirement-plan.md).
+
+Exact release assets and compact evidence are retained under
+`target/release-prepared/0.18.0/`. Generated build output and disposable test
+data were removed after publication. Previously retained release archives remain.
