@@ -1,4 +1,4 @@
-# Protocol API — Rust 0.18.0
+# Protocol API — Rust 0.18.1
 
 ## Basic API
 

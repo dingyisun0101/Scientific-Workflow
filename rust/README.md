@@ -1,4 +1,4 @@
-# scientific-workflow 0.18.0
+# scientific-workflow 0.18.1
 
 Linux scientific execution library with immutable StudyPlan compilation, linked
 ExecutionUnit registration, captured independent engines, versioned socket control,
@@ -27,11 +27,11 @@ viewer when defaults are disabled. `cli` builds the controller; `full` includes
 all Rust tools. `python` enables the native companion bridge from this same crate.
 
 ```toml
-scientific-workflow = { version = "0.18.0", default-features = false, features = ["client"] }
+scientific-workflow = { version = "0.18.1", default-features = false, features = ["client"] }
 ```
 
 ```sh
-cargo install scientific-workflow --version 0.18.0 --features cli,dashboard --bins --locked
+cargo install scientific-workflow --version 0.18.1 --features cli,dashboard --bins --locked
 ```
 
 Progress persistence is coalesced off the model-stepping thread; lifecycle facts

@@ -1,5 +1,13 @@
 # Workflow 0.18 qualification — 28 November 2026
 
+This historical 0.18.0 record is superseded by
+[0.18.1 qualification](patch-0.18.1-validation.md). Subsequent CI passed the Rust,
+Python and engine/storage integration suites, then exposed a frozen global-Python
+search-path defect in the full pipeline. The local complete pipeline had used a
+venv, whose packages live outside the base standard library. Preserve both the
+original qualification evidence and this limitation; do not treat 0.18.0 as the
+recommended patch.
+
 This release consolidates runtime, protocol, client, controller, dashboard and the
 Python bridge into one feature-selected `scientific-workflow` package. The optional
 procedural macro implementation remains separate. Python 0.7.1 keeps its public API.

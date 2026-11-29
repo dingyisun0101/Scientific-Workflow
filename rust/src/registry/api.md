@@ -1,4 +1,4 @@
-# Registry API — Rust 0.18.0
+# Registry API — Rust 0.18.1
 
 Rebuildable derived discovery index.
 

@@ -1,4 +1,4 @@
-# Persistence API — Rust 0.18.0
+# Persistence API — Rust 0.18.1
 
 Automatic member recordings, task input snapshots, receipts and verified reconstruction.
 

@@ -1,11 +1,11 @@
 # Feature-selected package — 28 November 2026
 
-Rust 0.18.0 reuses the qualified dependency versions below and consolidates all
+Rust 0.18.1 reuses the qualified dependency versions below and consolidates all
 first-party Rust runtime/client/protocol/tools/Python code in `scientific-workflow`.
-The unchanged macro helper remains 0.2.2. Python 0.7.1 builds through that main
+The unchanged macro helper remains 0.2.2. Python 0.7.2 builds through that main
 crate's `python` feature. No old 0.1 client/protocol/tool package is a dependency
 of the new package. See [feature migration](docs/migration-0.18.md),
-[qualification](docs/release-0.18-validation.md), and
+[qualification](docs/patch-0.18.1-validation.md), and
 [retirement planning](docs/crate-retirement-plan.md).
 
 The following dependency and release records are historical qualification, with

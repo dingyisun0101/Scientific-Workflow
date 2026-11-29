@@ -1,4 +1,4 @@
-# Seal API — Rust 0.18.0
+# Seal API — Rust 0.18.1
 
 Verified preservation, exclusive maintenance and recoverable raw retention.
 

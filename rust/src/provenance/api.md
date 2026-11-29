@@ -1,4 +1,4 @@
-# Provenance API — Rust 0.18.0
+# Provenance API — Rust 0.18.1
 
 Frozen reproduction closure capture and integrity reporting.
 
@@ -9,6 +9,9 @@ verify_reproduction(&RunArchive) verifies retained captured inputs, software, en
 ## Advanced API
 
 ReproductionReport is public. Capture/rebinding/recovery implementation is private. Capture precedes execution; credentials remain external profile references.
+Frozen Python explicitly retains rebased search paths, including site-packages
+and extension directories nested below its standard library. Copying their files
+alone does not make them importable when automatic site initialization is disabled.
 
 ## Example
 

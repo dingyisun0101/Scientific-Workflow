@@ -1,6 +1,6 @@
 # Workflow 0.18 package and journal migration
 
-Rust 0.18.0 contains the runtime, wire protocol, socket client, controller,
+Rust 0.18.1 contains the runtime, wire protocol, socket client, controller,
 dashboard and native Python bridge in the `scientific-workflow` package. Only
 `scientific-workflow-macros` remains a separate implementation crate, as required
 for Rust procedural attributes. The attribute syntax remains unchanged.
@@ -9,6 +9,11 @@ The study/campaign schemas, recording formats, NPY formats, task receipts and
 socket wire generation remain unchanged from 0.17. Existing configuration does
 not need relabeling. This release changes Cargo dependencies and Rust client
 imports, and removes synchronous per-progress persistence from model stepping.
+
+Use patch 0.18.1 or newer. It also preserves frozen Python search entries nested
+inside the standard library, covering global-prefix installations as well as
+venvs. The [patch qualification](patch-0.18.1-validation.md) records the regression
+found by the original release CI; no authored layout change is needed for the fix.
 
 ## Cargo selection
 
@@ -27,14 +32,14 @@ Scientific applications normally use:
 
 ```toml
 [dependencies]
-scientific-workflow = "0.18.0"
+scientific-workflow = "0.18.1"
 ```
 
 A client that does not need the engine uses:
 
 ```toml
 [dependencies]
-scientific-workflow = { version = "0.18.0", default-features = false, features = ["client"] }
+scientific-workflow = { version = "0.18.1", default-features = false, features = ["client"] }
 ```
 
 `--force` replaces binaries installed under the former CLI/dashboard package names.
@@ -54,16 +59,16 @@ scientific runner; updating an independently installed controller cannot replace
 an engine already captured in an existing run.
 
 ```sh
-cargo install scientific-workflow --version 0.18.0 --features cli,dashboard --bins --locked --force
+cargo install scientific-workflow --version 0.18.1 --features cli,dashboard --bins --locked --force
 # Viewer-only installation:
-cargo install scientific-workflow --version 0.18.0 --no-default-features --features dashboard --bin workflow-dashboard --locked
+cargo install scientific-workflow --version 0.18.1 --no-default-features --features dashboard --bin workflow-dashboard --locked
 # Source checkout, including registered examples:
 cargo build --workspace --features scientific-workflow/full --locked
 ```
 
 ## Python
 
-Python 0.7.1 keeps the 0.7 public API and builds its extension through this same
+Python 0.7.2 keeps the 0.7 public API and builds its extension through this same
 Cargo package. There is no `python/native` Rust crate. Install the coordinated
 companion and rebuild native/editable installations after a Rust change. In a
 source checkout, run Maturin from `python/` so it reads that directory's pyproject

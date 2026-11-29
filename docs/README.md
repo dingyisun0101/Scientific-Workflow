@@ -1,6 +1,6 @@
 # Documentation
 
-Current generation: Rust 0.18.0, Python 0.7.1, study schema 2, campaign schema 1.
+Current generation: Rust 0.18.1, Python 0.7.2, study schema 2, campaign schema 1.
 
 1. [Overview](guide/1-overview.md)
 2. [Installation](guide/2-installation.md)

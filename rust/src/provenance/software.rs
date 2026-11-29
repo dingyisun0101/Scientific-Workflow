@@ -94,7 +94,17 @@ pub(crate) fn python(
             continue;
         };
         let path = Path::new(path);
-        if !path.is_dir() || path.starts_with(&stdlib) {
+        if !path.is_dir() {
+            continue;
+        }
+        if let Ok(relative) = path.strip_prefix(&stdlib) {
+            // -S disables site processing in the frozen interpreter. Preserve
+            // nested sys.path entries (site-packages and lib-dynload) explicitly,
+            // even though their files were already copied with the stdlib.
+            let captured = home.join(format!("lib/python{version}")).join(relative);
+            if !paths.contains(&captured) {
+                paths.push(captured);
+            }
             continue;
         }
         let target = format!("{home_key}/search-{i}");

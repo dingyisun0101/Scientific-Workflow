@@ -1,6 +1,7 @@
 # Qualification
 
-See [the 0.18 qualification](release-0.18-validation.md),
+See [the 0.18.1 qualification](patch-0.18.1-validation.md),
+[the original 0.18 qualification](release-0.18-validation.md),
 [the 0.17.1 patch record](patch-0.17.1-validation.md) and
 [the generation upgrade record](upgrade-validation.md) for observed results
 and the limits of provider qualification.
@@ -27,6 +28,7 @@ RUSTDOCFLAGS='-D warnings' cargo doc --workspace --all-features --no-deps --lock
 python -m unittest discover -s python/tests -v
 python scripts/test_upgrade.py
 python scripts/test_storage.py
+python scripts/test_pipeline.py
 python scripts/check_docs.py
 python scripts/check_features.py
 python -m build python
@@ -69,3 +71,9 @@ dependencies. Journal regressions cover 83 task facts, 16 concurrent producers,
 blocked remote I/O, responsive controls, bounded coalescing, local write retry,
 contiguous replay and terminal durability. Record synthetic timing separately from
 scientific campaign throughput.
+
+The complete pipeline regression assembles an isolated Python prefix with
+site-packages inside its standard library. It verifies these nested search paths
+survive capture under `-S`, then checks exact numerical outputs, standard sealing,
+unchanged authored inputs and processed readback after removing both workspace
+and selected interpreter. This complements the ordinary venv-backed NPY cases.

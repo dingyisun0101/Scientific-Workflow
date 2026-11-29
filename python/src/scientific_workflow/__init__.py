@@ -38,7 +38,7 @@ __all__ = [
     "open_completed_recording",
 ]
 
-__version__ = "0.7.1"
+__version__ = "0.7.2"
 
 from .client import RunClient, ProtocolError
 from .context import TaskContext, TaskContextError

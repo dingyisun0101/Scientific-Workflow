@@ -2,7 +2,7 @@
 
 Read this file before creating, configuring, running, analyzing, or migrating a
 Workflow application. Framework maintainers also read [../AGENTS.md](../AGENTS.md).
-Current contracts are Rust 0.18.0 / Python 0.7.1; follow [migration.md](migration.md)
+Current contracts are Rust 0.18.1 / Python 0.7.2; follow [migration.md](migration.md)
 for the fully breaking upgrade.
 
 ## Scientific ownership

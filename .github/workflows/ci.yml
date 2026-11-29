@@ -37,7 +37,7 @@ jobs:
           python scripts/test_upgrade.py
           python scripts/test_storage.py
       - name: Complete captured scientific pipeline
-        run: target/debug/workflow start examples/dependency_pipeline --runner "$PWD/target/debug/workflow-dependency-pipeline" --wait
+        run: python scripts/test_pipeline.py
       - name: Documentation
         env:
           RUSTDOCFLAGS: -D warnings

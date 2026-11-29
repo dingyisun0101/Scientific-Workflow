@@ -2,7 +2,7 @@
 
 Scientific Workflow runs configuration-driven scientific studies with linked Rust
 models, external programs, Python analysis, verified recordings, and reproducible
-retention. Current releases are Rust 0.18.0 and Python 0.7.1. The Rust 0.17 /
+retention. Current releases are Rust 0.18.1 and Python 0.7.2. The Rust 0.17 /
 Python 0.7 generation is **fully breaking**.
 Read [package migration](docs/migration-0.18.md) and
 [configuration migration](docs/migration.md) before upgrading an existing application.

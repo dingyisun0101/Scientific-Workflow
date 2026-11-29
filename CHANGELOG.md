@@ -1,5 +1,16 @@
 # Changelog
 
+## Rust 0.18.1 / Python 0.7.2 — 2026-11-28
+
+- Preserve captured Python search entries nested below the standard library,
+  including site-packages and lib-dynload. Frozen interpreters run with `-S`, so
+  copied packages still need their explicit rebased search paths.
+- Add a complete scientific regression using a disposable global-prefix layout,
+  checking exact results, input immutability, sealing and readback after removal.
+  Use it in CI. Correct the stale Python prerequisite diagnostic to the 0.7 range.
+- Keep Cargo features, scientific formats and Python public APIs unchanged.
+  Supersede 0.18.0 after its CI exposed a layout absent from the local venv checks.
+
 ## Rust 0.18.0 / Python 0.7.1 — 2026-11-28
 
 - Consolidate protocol, client, controller, dashboard and native Python bridge in

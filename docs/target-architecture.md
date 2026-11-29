@@ -1,6 +1,6 @@
 # Scientific Workflow architecture and module tree
 
-Implemented fully breaking generation: Rust 0.18.0 / Python 0.7.1. A module owns a
+Implemented fully breaking generation: Rust 0.18.1 / Python 0.7.2. A module owns a
 domain, private submodules divide its implementation, and a source unit is a file.
 Scientific ExecutionUnit is an application-owned model contract. One public
 Cargo package owns the runtime, client, protocol, tools and Python bridge; Cargo
