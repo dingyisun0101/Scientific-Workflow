@@ -93,5 +93,5 @@ new run. Every campaign member runner must be rebuilt and recaptured, as well
 as its parent controller; an old captured member retains its old journal.
 Do not modify a captured old binary or relabel its version/receipts.
 
-See [qualification](release-0.18-validation.md), the [socket contract](../protocol/socket.md),
+See [qualification](patch-0.18.1-validation.md), the [socket contract](../protocol/socket.md),
 and the [old-crate retirement plan](crate-retirement-plan.md).

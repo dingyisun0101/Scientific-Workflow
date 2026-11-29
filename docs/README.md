@@ -21,4 +21,4 @@ migration documents are historical. See [module ownership](target-architecture.m
 [sealing](reference/sealing.md), [tests](tests.md), [setup](setup.md),
 [examples](examples.md), and [troubleshooting](troubleshooting.md).
 
-[Cargo features and package migration](migration-0.18.md) · [Journal qualification](release-0.18-validation.md) · [Registry retirement plan](crate-retirement-plan.md)
+[Cargo features and package migration](migration-0.18.md) · [Release qualification](patch-0.18.1-validation.md) · [Registry retirement plan](crate-retirement-plan.md)

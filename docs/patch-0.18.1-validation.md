@@ -47,7 +47,19 @@ downstream scientific checkout or active campaign was changed.
 
 ## Publication
 
-The qualified source prepares Rust 0.18.1 and coordinated Python 0.7.2 assets.
-Publication and archive verification are recorded after the CI gate passes.
+[Rust 0.18.1](https://crates.io/crates/scientific-workflow/0.18.1) is published from
+clean release commit `7c4e9204c564b2c4695026a8f0d89253dd8effcd`. It adds only
+qualification documentation and agent guidance to the CI-tested source. The
+registry checksum and independently downloaded archive match the prepared bytes;
+the registry's normal dependencies include no retired Workflow packages.
+The [v0.18.1 release](https://github.com/dingyisun0101/Scientific-Workflow/releases/tag/v0.18.1)
+contains the exact Rust archive, Python 0.7.2 portable wheel/source archive,
+release manifest and checksums. All downloaded archives and the manifest passed
+checksum verification; the tag points at that release commit. The final Python
+archive bytes passed their installed-wheel and independent-source-build suites.
+PyPI upload remains pending its publishing credential.
 The macro helper remains 0.2.2. No old package is yanked or deleted; the
 [retirement plan](crate-retirement-plan.md) remains a separate proposed operation.
+Exact release archives and compact evidence remain in
+`target/release-prepared/0.18.1/`; generated build and test data were removed after
+publication. Earlier release archives remain preserved.
