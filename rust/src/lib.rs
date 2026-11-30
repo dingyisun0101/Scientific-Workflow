@@ -68,8 +68,8 @@ pub use error::WorkflowError;
 pub use scientific_workflow_macros::{execution_unit, simulation};
 #[cfg(feature = "runtime")]
 pub use task::{
-    ComputeRequirement, CpuAllocation, ExecutionUnit, InitializationContext, MemberCompletion,
-    MemberView, SeedError, UnitResult,
+    BackendEnvironment, BackendOptions, ComputeRequirement, CpuAllocation, ExecutionUnit,
+    GpuAllocation, InitializationContext, MemberCompletion, MemberView, SeedError, UnitResult,
 };
 
 /// Deferred scientific models and their backend-independent execution protocol.

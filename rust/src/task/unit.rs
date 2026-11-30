@@ -30,6 +30,8 @@ pub struct InitializationContext {
     dependencies: super::dependencies::Dependencies,
     requests: Mutex<BTreeMap<SeedRequest, u64>>,
     cpu_allocation: Option<CpuAllocation>,
+    gpu_allocation: Option<super::GpuAllocation>,
+    backend_environment: Mutex<Option<super::BackendEnvironment>>,
 }
 
 impl InitializationContext {
@@ -65,6 +67,8 @@ impl InitializationContext {
                 .expect("Runtime supplies a validated dependency snapshot"),
             requests: Mutex::new(BTreeMap::new()),
             cpu_allocation: None,
+            gpu_allocation: None,
+            backend_environment: Mutex::new(None),
         }
     }
 
@@ -76,10 +80,68 @@ impl InitializationContext {
 
     /// Borrows CPU admission for a backend that owns numerical parallelism.
     ///
-    /// Only `ComputeRequirement::ExclusiveCpu` supplies a token. Clone it into
+    /// Only `ComputeRequirement::BackendManaged` supplies a token. Clone it into
     /// the backend resource owner before creating resident values.
     pub const fn cpu_allocation(&self) -> Option<&CpuAllocation> {
         self.cpu_allocation.as_ref()
+    }
+
+    /// Attaches accelerator admission after the combined task grant succeeds.
+    pub(crate) fn with_gpu_allocation(mut self, allocation: Option<super::GpuAllocation>) -> Self {
+        self.gpu_allocation = allocation;
+        self
+    }
+
+    /// Borrows the admitted accelerator envelope for backend-managed mixed execution.
+    pub const fn gpu_allocation(&self) -> Option<&super::GpuAllocation> {
+        self.gpu_allocation.as_ref()
+    }
+
+    /// Records actual initialization facts once, outside numerical stepping.
+    /// A conflicting second report is rejected rather than replacing provenance.
+    pub fn record_backend_environment(
+        &self,
+        environment: super::BackendEnvironment,
+    ) -> std::io::Result<()> {
+        if environment.implementation.trim().is_empty()
+            || environment.devices.is_empty()
+            || environment
+                .devices
+                .iter()
+                .any(|identity| identity.trim().is_empty())
+            || environment.devices.iter().collect::<BTreeSet<_>>().len()
+                != environment.devices.len()
+        {
+            return Err(std::io::Error::other(
+                "backend environment requires an implementation and distinct nonempty device identities",
+            ));
+        }
+        if self.cpu_allocation.is_none() {
+            return Err(std::io::Error::other(
+                "backend environment reporting requires backend-managed admission",
+            ));
+        }
+        let mut recorded = self
+            .backend_environment
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        if recorded
+            .as_ref()
+            .is_some_and(|previous| previous != &environment)
+        {
+            return Err(std::io::Error::other(
+                "backend environment was already recorded with different facts",
+            ));
+        }
+        *recorded = Some(environment);
+        Ok(())
+    }
+
+    pub(crate) fn backend_environment(&self) -> Option<super::BackendEnvironment> {
+        self.backend_environment
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .clone()
     }
 
     /// Returns completed summaries from the task's declared dependency phases.
@@ -415,12 +477,12 @@ pub trait ExecutionUnit: Send + Sized + 'static {
     /// preserves this unit's scientific result.
     ///
     /// Automatic allocation of `WorkflowPool` units requires explicit `true`;
-    /// backend-managed `ExclusiveCpu` units do not participate in rebalancing.
+    /// backend-managed `BackendManaged` units do not participate in rebalancing.
     const THREAD_COUNT_INVARIANT: bool = false;
 
     /// Declares compute ownership before initialization or task admission.
     ///
-    /// Backend-managed units select `ExclusiveCpu`; Workflow then bypasses its
+    /// Backend-managed units select `BackendManaged`; Workflow then bypasses its
     /// Rayon pool and retains exclusive CPU admission through backend tokens.
     /// `THREAD_COUNT_INVARIANT` applies only to `WorkflowPool` units.
     const COMPUTE: ComputeRequirement = ComputeRequirement::WorkflowPool;

@@ -51,7 +51,7 @@ pub(crate) fn compile(
                                 execution_unit: parameters.execution_unit().to_owned(),
                             }
                         })?;
-                    if registration.compute_requirement() == ComputeRequirement::ExclusiveCpu {
+                    if registration.compute_requirement() == ComputeRequirement::BackendManaged {
                         let required = std::thread::available_parallelism()
                             .map_err(|source| {
                                 StudyError::execution_unit_preflight(

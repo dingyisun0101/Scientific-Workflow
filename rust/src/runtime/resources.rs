@@ -17,6 +17,7 @@ use compute::{ComputeCoordinator, ComputeError, ComputeLease};
 /// One process-wide resource authority shared by every scheduler.
 #[derive(Clone)]
 pub(super) struct ResourceCoordinator {
+    backend_options: crate::task::BackendOptions,
     working: Arc<Mutex<BTreeMap<(u64, u64), WorkingTask>>>,
     reported: Arc<Mutex<ReportedAllocations>>,
     total_threads: usize,
@@ -39,7 +40,7 @@ struct ReportedAllocations {
 pub(super) enum TaskResourceRequirement {
     AutoInProcess,
     /// Whole-budget numerical execution owned by the unit's backend.
-    ExclusiveCpu,
+    BackendManaged,
     IsolatedInProcess {
         threads: usize,
     },
@@ -61,6 +62,7 @@ pub(super) struct TaskResourceLease {
 impl ResourceCoordinator {
     pub(super) fn new(total_threads: usize, mode: ComputeMode) -> Self {
         Self {
+            backend_options: crate::task::BackendOptions::Cpu,
             working: Arc::default(),
             reported: Arc::default(),
             total_threads,
@@ -69,13 +71,19 @@ impl ResourceCoordinator {
         }
     }
 
+    /// Sets the operational envelope without importing a numerical runtime.
+    pub(super) fn with_backend_options(mut self, options: crate::task::BackendOptions) -> Self {
+        self.backend_options = options;
+        self
+    }
+
     pub(super) fn try_acquire(
         &self,
         requirement: TaskResourceRequirement,
     ) -> Option<TaskResourceLease> {
         let admission_requirement = match requirement {
             TaskResourceRequirement::AutoInProcess => admission::ResourceRequirement::AutoInProcess,
-            TaskResourceRequirement::ExclusiveCpu => {
+            TaskResourceRequirement::BackendManaged => {
                 admission::ResourceRequirement::IsolatedInProcess {
                     threads: self.total_threads,
                 }
@@ -167,7 +175,7 @@ impl TaskResourceLease {
                     identity: identity.into(),
                     external_threads: match self.requirement {
                         TaskResourceRequirement::External { threads } => Some(threads),
-                        TaskResourceRequirement::ExclusiveCpu => {
+                        TaskResourceRequirement::BackendManaged => {
                             Some(self.coordinator.total_threads)
                         }
                         _ => None,
@@ -177,7 +185,7 @@ impl TaskResourceLease {
         let fixed_threads = match self.requirement {
             TaskResourceRequirement::AutoInProcess => None,
             TaskResourceRequirement::IsolatedInProcess { threads } => Some(threads),
-            TaskResourceRequirement::External { .. } | TaskResourceRequirement::ExclusiveCpu => {
+            TaskResourceRequirement::External { .. } | TaskResourceRequirement::BackendManaged => {
                 return Ok(());
             }
         };
@@ -198,7 +206,7 @@ impl TaskResourceLease {
 
     pub(super) const fn threads(&self) -> usize {
         match self.requirement {
-            TaskResourceRequirement::AutoInProcess | TaskResourceRequirement::ExclusiveCpu => {
+            TaskResourceRequirement::AutoInProcess | TaskResourceRequirement::BackendManaged => {
                 self.coordinator.total_threads
             }
             TaskResourceRequirement::IsolatedInProcess { threads }
@@ -207,7 +215,7 @@ impl TaskResourceLease {
     }
 
     pub(super) fn run(&self, operation: &mut (dyn FnMut() -> TaskResult + Send)) -> TaskResult {
-        if self.requirement == TaskResourceRequirement::ExclusiveCpu {
+        if self.requirement == TaskResourceRequirement::BackendManaged {
             return operation();
         }
         self.compute
@@ -218,15 +226,30 @@ impl TaskResourceLease {
 
     /// Retains real admission for resident objects that outlive the task host.
     pub(super) fn cpu_allocation(&self) -> Option<crate::task::CpuAllocation> {
-        (self.requirement == TaskResourceRequirement::ExclusiveCpu).then(|| {
+        (self.requirement == TaskResourceRequirement::BackendManaged).then(|| {
             crate::task::CpuAllocation::new(self.coordinator.total_threads, self._admission.clone())
         })
     }
 
+    /// Coupled admission protects the entire visible accelerator envelope initially.
+    pub(super) fn gpu_allocation(&self) -> Option<crate::task::GpuAllocation> {
+        (self.requirement == TaskResourceRequirement::BackendManaged
+            && matches!(
+                self.coordinator.backend_options,
+                crate::task::BackendOptions::Mixed { .. }
+            ))
+        .then(|| {
+            crate::task::GpuAllocation::new(
+                self.coordinator.backend_options.clone(),
+                self._admission.clone(),
+            )
+        })
+    }
+
     pub(super) fn compute_provenance(&self) -> Option<Value> {
-        if self.requirement == TaskResourceRequirement::ExclusiveCpu {
+        if self.requirement == TaskResourceRequirement::BackendManaged {
             Some(
-                serde_json::json!({"ownership": "backend", "resource": "exclusive_cpu", "capacity": self.coordinator.total_threads}),
+                serde_json::json!({"ownership": "backend", "resource": "backend_managed", "capacity": self.coordinator.total_threads, "execution": self.coordinator.backend_options, "gpu_scope": self.gpu_allocation().map(|_| "process_visible")}),
             )
         } else {
             self.compute.as_ref().map(ComputeLease::provenance)
@@ -261,10 +284,51 @@ mod tests {
     use crate::runtime::{PresentationFailure, RuntimeEvent, RuntimeObserver};
 
     #[test]
+    fn mixed_admission_survives_until_the_final_gpu_owner() {
+        let options = crate::task::BackendOptions::Mixed {
+            gpu_device: Some("test-device-identity".into()),
+            gpu_memory_limit_bytes: std::num::NonZeroUsize::new(1024),
+            require_gpu: true,
+        };
+        let coordinator =
+            ResourceCoordinator::new(4, ComputeMode::Auto).with_backend_options(options.clone());
+        let lease = coordinator
+            .try_acquire(TaskResourceRequirement::BackendManaged)
+            .unwrap();
+        let cpu = lease.cpu_allocation().unwrap();
+        let gpu = lease.gpu_allocation().unwrap();
+        assert_eq!(gpu.options(), &options);
+        assert_eq!(
+            lease.compute_provenance().unwrap()["gpu_scope"],
+            "process_visible"
+        );
+        drop((lease, cpu));
+        assert!(
+            coordinator
+                .try_acquire(TaskResourceRequirement::AutoInProcess)
+                .is_none()
+        );
+        drop(gpu);
+        assert!(
+            coordinator
+                .try_acquire(TaskResourceRequirement::AutoInProcess)
+                .is_some()
+        );
+        let cpu_only = ResourceCoordinator::new(4, ComputeMode::Auto);
+        assert!(
+            cpu_only
+                .try_acquire(TaskResourceRequirement::BackendManaged)
+                .unwrap()
+                .gpu_allocation()
+                .is_none()
+        );
+    }
+
+    #[test]
     fn backend_cpu_reserves_the_whole_budget_without_a_rayon_pool() {
         let coordinator = ResourceCoordinator::new(4, ComputeMode::Auto);
         let mut lease = coordinator
-            .try_acquire(TaskResourceRequirement::ExclusiveCpu)
+            .try_acquire(TaskResourceRequirement::BackendManaged)
             .unwrap();
         lease.activate(0, 0, "backend").unwrap();
         assert!(coordinator.compute.allocations().is_empty());
@@ -280,7 +344,7 @@ mod tests {
             TaskResourceRequirement::AutoInProcess,
             TaskResourceRequirement::IsolatedInProcess { threads: 1 },
             TaskResourceRequirement::External { threads: 1 },
-            TaskResourceRequirement::ExclusiveCpu,
+            TaskResourceRequirement::BackendManaged,
         ] {
             assert!(coordinator.try_acquire(request).is_none());
         }
@@ -305,7 +369,7 @@ mod tests {
         let coordinator = ResourceCoordinator::new(2, ComputeMode::Auto);
         let outcome = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
             let mut lease = coordinator
-                .try_acquire(TaskResourceRequirement::ExclusiveCpu)
+                .try_acquire(TaskResourceRequirement::BackendManaged)
                 .unwrap();
             lease.activate(0, 0, "failure").unwrap();
             assert!(lease.run(&mut || Err("backend failed".into())).is_err());
@@ -314,7 +378,7 @@ mod tests {
         assert!(outcome.is_err());
         assert!(
             coordinator
-                .try_acquire(TaskResourceRequirement::ExclusiveCpu)
+                .try_acquire(TaskResourceRequirement::BackendManaged)
                 .is_some()
         );
     }

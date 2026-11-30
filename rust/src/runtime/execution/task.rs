@@ -90,6 +90,7 @@ pub(super) fn run_task(
             dependencies,
         )
         .with_cpu_allocation(resources.cpu_allocation())
+        .with_gpu_allocation(resources.gpu_allocation())
     });
     let provenance = task.execution_unit_provenance().map(|provenance| {
         let mut parameters = runtime.config_snapshot.parameters().clone();
@@ -358,13 +359,31 @@ impl RuntimeTaskHost {
         self.cancellation.load(Ordering::Acquire) || self.task_presentation.control().cancelled()
     }
 
+    fn compute_provenance(&self) -> Option<serde_json::Value> {
+        let mut provenance = self.resources.compute_provenance()?;
+        if let Some(environment) = self
+            .initialization_context
+            .as_ref()
+            .and_then(InitializationContext::backend_environment)
+        {
+            provenance
+                .as_object_mut()
+                .expect("compute provenance is an object")
+                .insert(
+                    "environment".into(),
+                    serde_json::to_value(environment).expect("backend facts serialize"),
+                );
+        }
+        Some(provenance)
+    }
+
     pub(crate) fn flush_progress(&self) {
         self.task_presentation.flush();
     }
 
     pub(crate) fn fail(&mut self, reason: &str) {
         self.flush_progress();
-        let compute = self.resources.compute_provenance();
+        let compute = self.compute_provenance();
         for persistence in &mut self.persistence {
             if let Some(mut persistence) = persistence.take() {
                 persistence.fail(reason, compute.clone());
@@ -470,7 +489,7 @@ impl TaskExecutionHost for RuntimeTaskHost {
             .clone()
             .with_member(index, identity)
             .with_seed_derivation(seed_derivation)
-            .with_compute(self.resources.compute_provenance());
+            .with_compute(self.compute_provenance());
         if self.persistence.is_empty() {
             self.persistence.resize_with(member_count, || None);
             self.member_iterations.resize(member_count, 0);
@@ -541,14 +560,11 @@ impl TaskExecutionHost for RuntimeTaskHost {
             .as_ref()
             .expect("member recording retains task input snapshots")
             .validate()?;
+        let compute = self.compute_provenance();
         self.persistence[index]
             .as_mut()
             .expect("begin_member precedes final observation")
-            .complete(
-                state,
-                completion_reason,
-                self.resources.compute_provenance(),
-            )?;
+            .complete(state, completion_reason, compute)?;
         self.persistence[index] = None;
         self.member_iterations[index] = state.time().iteration();
         self.member_targets[index] = target_iteration;

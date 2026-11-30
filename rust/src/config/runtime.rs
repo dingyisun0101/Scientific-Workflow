@@ -42,6 +42,8 @@ pub(crate) enum InterfaceMode {
 #[serde(deny_unknown_fields)]
 pub(crate) struct Compute {
     pub(crate) mode: ComputePolicy,
+    #[serde(default)]
+    pub(crate) execution: super::BackendExecution,
 }
 #[derive(Clone, Copy, Debug, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -94,6 +96,18 @@ impl RuntimeSettings {
         let settings: Self = serde_json::from_value(value)
             .map_err(|e| ConfigError::invalid(path, "/", e.to_string()))?;
         validate_locations(path, input, &settings.storage, &settings.workspace)?;
+        if let super::BackendExecution::Mixed {
+            gpu_device: Some(device),
+            ..
+        } = &settings.compute.execution
+            && (device.trim().is_empty() || device.chars().any(char::is_whitespace))
+        {
+            return Err(ConfigError::invalid(
+                path,
+                "/compute/execution/gpu_device",
+                "requires a nonempty stable device identity without whitespace",
+            ));
+        }
         if let Some(ReuseSource::Run {
             run_id, execution, ..
         }) = &settings.reuse_from

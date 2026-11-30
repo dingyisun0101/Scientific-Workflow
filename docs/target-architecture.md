@@ -48,11 +48,11 @@ recovery. All campaign member closures are captured before any member starts. Ca
 products and journals removal. See the API map, protocol/socket.md and migration.
 
 Backend-managed numerical units declare `ExecutionUnit::COMPUTE =
-ComputeRequirement::ExclusiveCpu`. Study validates whole-process CPU capacity;
+ComputeRequirement::BackendManaged`. Study validates whole-process CPU capacity;
 Runtime reserves it across replicates and bypasses task-private Rayon. An opaque
 `CpuAllocation` keeps admission and allocation reporting alive through the last
 backend owner. Workflow imports no CubeCL or staged types. Native workloads keep
-their existing private-pool policy. GPU admission remains future work.
+their existing private-pool policy. Optional mixed admission reserves the visible accelerator envelope with the same lifetime; see [backend execution](backend-execution.md).
 
 Actual implementation units in the maintained Cargo package:
 

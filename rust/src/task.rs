@@ -15,6 +15,7 @@ mod definition;
 pub mod dependencies;
 mod execution;
 mod resources;
+pub use resources::{BackendEnvironment, BackendOptions, GpuAllocation};
 pub use resources::{ComputeRequirement, CpuAllocation};
 pub mod project;
 /// Deferred model authoring with automatic Workflow execution and observation.

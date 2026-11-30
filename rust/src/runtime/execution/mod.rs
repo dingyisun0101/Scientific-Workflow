@@ -75,7 +75,8 @@ where
 {
     let reused = reuse::prepare(&study)?;
     super::program::check_prerequisites(&study)?;
-    let resources = ResourceCoordinator::new(study.threads(), study.compute_mode());
+    let resources = ResourceCoordinator::new(study.threads(), study.compute_mode())
+        .with_backend_options(study.backend_options());
     let observer = create_observer().map_err(RuntimeError::presentation_boxed)?;
     let presentation = RuntimePresentation::new(observer);
     let outcome = execute_with_presentation(study, resources, output, &presentation, &reused);

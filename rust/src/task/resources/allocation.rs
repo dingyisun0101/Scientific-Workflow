@@ -8,18 +8,19 @@ pub enum ComputeRequirement {
     /// Workflow installs each call in its admitted, task-private Rayon pool.
     #[default]
     WorkflowPool,
-    /// The unit's backend owns the whole process-visible CPU set.
+    /// The unit's backend owns numerical workers and accepts optional GPU admission.
     ///
     /// Workflow admits this unit exclusively across all replicates and invokes
     /// it directly, without installing a Rayon pool. Both the study budget and
     /// any isolated task request must equal the process-visible CPU capacity.
+    /// Mixed runtime policy also supplies an exclusive accelerator envelope.
     /// The backend must join or synchronize its work before each call returns.
-    ExclusiveCpu,
+    BackendManaged,
 }
 
 /// Immutable CPU admission retained for the lifetime of backend resources.
 ///
-/// Workflow creates this token only for an admitted `ExclusiveCpu` unit. Clone
+/// Workflow creates this token only for an admitted `BackendManaged` unit. Clone
 /// it into the backend's resource owner so admission cannot end while resident
 /// values survive. Dropping the last token releases the reservation after the
 /// task's own lease has also ended. Capacity is a CPU budget, not a promise

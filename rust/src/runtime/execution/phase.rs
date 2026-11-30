@@ -459,9 +459,9 @@ fn task_resource_requirement(
     match task.kind() {
         TaskKind::ExecutionUnit
             if task.compute_requirement()
-                == Some(crate::task::ComputeRequirement::ExclusiveCpu) =>
+                == Some(crate::task::ComputeRequirement::BackendManaged) =>
         {
-            TaskResourceRequirement::ExclusiveCpu
+            TaskResourceRequirement::BackendManaged
         }
         TaskKind::ExecutionUnit => match compute_mode {
             crate::config::ComputeMode::Auto => TaskResourceRequirement::AutoInProcess,

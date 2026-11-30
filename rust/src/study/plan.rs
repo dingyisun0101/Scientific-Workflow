@@ -24,6 +24,21 @@ pub struct StudyPlan {
 }
 
 impl StudyPlan {
+    /// Operational backend policy, separate from numerical parameters.
+    pub(crate) fn backend_options(&self) -> crate::task::BackendOptions {
+        match &self.inner.config.runtime().compute.execution {
+            crate::config::BackendExecution::Cpu {} => crate::task::BackendOptions::Cpu,
+            crate::config::BackendExecution::Mixed {
+                gpu_device,
+                gpu_memory_limit_bytes,
+                require_gpu,
+            } => crate::task::BackendOptions::Mixed {
+                gpu_device: gpu_device.clone(),
+                gpu_memory_limit_bytes: *gpu_memory_limit_bytes,
+                require_gpu: *require_gpu,
+            },
+        }
+    }
     /// Loads project declarations and binds all linked `#[execution_unit]` registrations.
     ///
     /// This performs complete preflight without creating output or initializing

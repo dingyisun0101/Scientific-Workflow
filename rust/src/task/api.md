@@ -41,7 +41,7 @@ Associated constants and type:
   request for a particular thread count.
 
 - `COMPUTE: ComputeRequirement` defaults to `WorkflowPool`. Choose
-  `ExclusiveCpu` when a backend owns the process CPU set. Workflow then
+  `BackendManaged` when a backend owns the process CPU set. Workflow then
   reserves that whole capacity across replicates, calls the unit directly and
   supplies `InitializationContext::cpu_allocation()`. This mode does not use
   Rayon rebalancing or require `THREAD_COUNT_INVARIANT`. Partial study or
@@ -90,7 +90,7 @@ Workflow checks cancellation and automatic reallocation between calls to
 `step`; implementations should return in bounded time if responsive
 cancellation or prompt rebalancing matters. Initialization and each step run
 inside the task's private Rayon pool for `WorkflowPool`, or directly for
-`ExclusiveCpu`. Backend work must join or synchronize before returning so every
+`BackendManaged`. Backend work must join or synchronize before returning so every
 exposed state is coherent and resource ownership remains truthful.
 
 ### `InitializationContext`
@@ -102,7 +102,7 @@ not `Clone`; initialization may share the borrow with scoped worker threads,
 and the unit cannot retain it after `initialize` returns.
 
 - `cpu_allocation(&self) -> Option<&CpuAllocation>` borrows the accepted CPU
-  reservation for `ExclusiveCpu`. Clone the opaque token into the backend
+  reservation for `BackendManaged`. Clone the opaque token into the backend
   resource owner. The final token retains both admission and allocation reporting
   even if resident buffers outlive the task host. Its `capacity()` is a CPU
   budget, not an operating-system thread limit. Native pool units receive `None`.
@@ -392,3 +392,26 @@ For independently usable numerical models, prefer the
 Workflow generates the ordinary execution bridge from deferred construction,
 bounded scientific advancement, and named observations. The advanced ExecutionUnit
 contract above supplies ensembles and other custom coordination.
+
+
+## Backend execution policy
+
+`runtime.json` may set `compute.execution` to `{"mode":"cpu"}` (the default) or
+`{"mode":"mixed","require_gpu":true,"gpu_memory_limit_bytes":1073741824}`.
+Mixed policy can additionally restrict `gpu_device` to a stable backend identity.
+Unknown fields, empty/whitespace identities and zero memory limits are rejected.
+The numerical adapter interprets its backend-specific identity and capabilities.
+
+A backend-managed unit receives `gpu_allocation()` only under mixed policy. Clone
+both opaque allocation tokens into the numerical context's lifetime owner. The
+initial accelerator envelope covers the process-visible set while the adapter
+selects one device; whole-CPU admission excludes competing active-study tasks and
+replicates. This is not isolation from unrelated processes or independent engines.
+
+`record_backend_environment(BackendEnvironment)` records actual initialized device
+identities, implementation version and any fallback once. Conflicting facts are
+rejected. These facts accompany initial/final/failure compute provenance, outside
+scientific stepping. They report runtime eligibility, not per-kernel placement.
+
+Workflow defines admission ports and operational parsing. It has no numerical,
+staged or CubeCL dependency and never moves numerical buffers itself.
