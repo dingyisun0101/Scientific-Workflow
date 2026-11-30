@@ -9,8 +9,8 @@ pub use crate::state::{
     SystemState, SystemStateSchema,
 };
 pub use crate::{
-    ExecutionUnit, InitializationContext, MemberCompletion, MemberView, SeedError, UnitResult,
-    WorkflowError, run,
+    ComputeRequirement, CpuAllocation, ExecutionUnit, InitializationContext, MemberCompletion,
+    MemberView, SeedError, UnitResult, WorkflowError, run,
 };
 
 #[cfg(feature = "macros")]

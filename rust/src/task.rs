@@ -14,6 +14,8 @@ pub use context::TaskContext;
 mod definition;
 pub mod dependencies;
 mod execution;
+mod resources;
+pub use resources::{ComputeRequirement, CpuAllocation};
 pub mod project;
 mod unit;
 

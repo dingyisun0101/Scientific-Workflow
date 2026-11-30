@@ -30,7 +30,8 @@ for feature in ("protocol", "client", "dashboard"):
     tree = cargo("tree", "-p", "scientific-workflow", "--no-default-features",
                  "--features", feature, "--edges", "normal", "--prefix", "none")
     packages = {line.split()[0] for line in tree.splitlines()}
-    forbidden = {"reqwest", "rayon", "fs4", "inventory", "scientific-workflow-macros", "pyo3"}
+    forbidden = {"reqwest", "rayon", "fs4", "inventory", "scientific-workflow-macros", "pyo3", "cubecl", "physics_in_parallel",
+                 "staged-compute", "staged-math", "staged-physics"}
     assert not (packages & forbidden), (feature, packages & forbidden)
     print(f"Verified isolated dependency graph: {feature}", flush=True)
 

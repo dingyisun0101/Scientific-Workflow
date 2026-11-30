@@ -11,7 +11,7 @@ use thiserror::Error;
 use crate::observation::ObservationPlan;
 use crate::state::{StateSchemaProvider, SystemState, SystemStateSchema};
 
-use super::UnitResult;
+use super::{ComputeRequirement, CpuAllocation, UnitResult};
 
 pub(crate) const SEED_DERIVATION_ALGORITHM: &str = "scientific-workflow.seed.v1";
 
@@ -29,6 +29,7 @@ pub struct InitializationContext {
     execution_unit_key: Box<str>,
     dependencies: super::dependencies::Dependencies,
     requests: Mutex<BTreeMap<SeedRequest, u64>>,
+    cpu_allocation: Option<CpuAllocation>,
 }
 
 impl InitializationContext {
@@ -63,7 +64,22 @@ impl InitializationContext {
             dependencies: super::dependencies::Dependencies::from_json(dependencies)
                 .expect("Runtime supplies a validated dependency snapshot"),
             requests: Mutex::new(BTreeMap::new()),
+            cpu_allocation: None,
         }
+    }
+
+    /// Attaches the runtime-owned reservation after task admission.
+    pub(crate) fn with_cpu_allocation(mut self, allocation: Option<CpuAllocation>) -> Self {
+        self.cpu_allocation = allocation;
+        self
+    }
+
+    /// Borrows CPU admission for a backend that owns numerical parallelism.
+    ///
+    /// Only `ComputeRequirement::ExclusiveCpu` supplies a token. Clone it into
+    /// the backend resource owner before creating resident values.
+    pub const fn cpu_allocation(&self) -> Option<&CpuAllocation> {
+        self.cpu_allocation.as_ref()
     }
 
     /// Returns completed summaries from the task's declared dependency phases.
@@ -398,9 +414,16 @@ pub trait ExecutionUnit: Send + Sized + 'static {
     /// Declares whether changing Rayon worker counts between coordinated steps
     /// preserves this unit's scientific result.
     ///
-    /// Automatic compute allocation requires an explicit `true`; the default
-    /// keeps fixed-width numerical units out of dynamically rebalanced runs.
+    /// Automatic allocation of `WorkflowPool` units requires explicit `true`;
+    /// backend-managed `ExclusiveCpu` units do not participate in rebalancing.
     const THREAD_COUNT_INVARIANT: bool = false;
+
+    /// Declares compute ownership before initialization or task admission.
+    ///
+    /// Backend-managed units select `ExclusiveCpu`; Workflow then bypasses its
+    /// Rayon pool and retains exclusive CPU admission through backend tokens.
+    /// `THREAD_COUNT_INVARIANT` applies only to `WorkflowPool` units.
+    const COMPUTE: ComputeRequirement = ComputeRequirement::WorkflowPool;
 
     /// Returns the standard static schema supplied for this unit, if any.
     ///

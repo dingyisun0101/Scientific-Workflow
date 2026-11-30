@@ -8,9 +8,9 @@ use crate::config::ResolvedExecutionUnitParameters;
 use crate::observation::BoundObservationPlan;
 use crate::state::{StateSchemaProvider, SystemStateSchema};
 
-use super::TaskResult;
 use super::definition::Task;
 use super::unit::ExecutionUnit;
+use super::{ComputeRequirement, TaskResult};
 
 /// One immutable association between a manifest execution-unit key and compiled Rust behavior.
 #[derive(Clone, Copy)]
@@ -28,6 +28,7 @@ pub struct ExecutionUnitRegistration {
     ) -> TaskResult<BoundObservationPlan>,
     standard_state_schema: fn() -> Option<StateSchemaProvider>,
     thread_count_invariant: bool,
+    compute: ComputeRequirement,
 }
 
 impl ExecutionUnitRegistration {
@@ -47,6 +48,7 @@ impl ExecutionUnitRegistration {
             preflight: preflight_execution_unit::<U>,
             standard_state_schema: U::standard_state_schema,
             thread_count_invariant: U::THREAD_COUNT_INVARIANT,
+            compute: U::COMPUTE,
         }
     }
 
@@ -70,6 +72,11 @@ impl ExecutionUnitRegistration {
 
     pub(crate) fn standard_state_schema(self) -> Option<StateSchemaProvider> {
         (self.standard_state_schema)()
+    }
+
+    /// Returns the admission contract selected by the unit type.
+    pub(crate) const fn compute_requirement(self) -> ComputeRequirement {
+        self.compute
     }
 
     pub(crate) const fn thread_count_invariant(self) -> bool {

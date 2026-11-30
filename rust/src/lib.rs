@@ -68,7 +68,8 @@ pub use error::WorkflowError;
 pub use scientific_workflow_macros::execution_unit;
 #[cfg(feature = "runtime")]
 pub use task::{
-    ExecutionUnit, InitializationContext, MemberCompletion, MemberView, SeedError, UnitResult,
+    ComputeRequirement, CpuAllocation, ExecutionUnit, InitializationContext, MemberCompletion,
+    MemberView, SeedError, UnitResult,
 };
 
 /// Starts an independent engine for the input folder after complete validation and capture.

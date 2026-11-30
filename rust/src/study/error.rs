@@ -75,6 +75,23 @@ pub enum StudyError {
         execution_unit: String,
     },
 
+    /// Backend-managed CPU work cannot be restricted to a partial process CPU set.
+    #[error(
+        "execution unit `{execution_unit}` in phase `{phase}` requires all {required} process CPU slots; study budget is {budget} and task request is {requested}"
+    )]
+    ExclusiveCpuBudget {
+        /// Phase containing the incompatible invocation.
+        phase: String,
+        /// Registered execution-unit key.
+        execution_unit: String,
+        /// Process-visible CPU capacity.
+        required: usize,
+        /// Configured study-wide CPU budget.
+        budget: usize,
+        /// Effective task CPU request.
+        requested: usize,
+    },
+
     /// A task omitted its state and its execution unit supplies no standard provider.
     #[error(
         "execution unit `{execution_unit}` in phase `{phase}` requires an explicit project state because it has no standard state-schema provider"

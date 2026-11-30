@@ -22,13 +22,14 @@ fn prelude_exposes_the_complete_ordinary_authoring_inventory() {
     fn assert_send_sync<T: Send + Sync>() {}
     assert_send_sync::<scientific_workflow::InitializationContext>();
     assert_send_sync::<scientific_workflow::SeedError>();
+    assert_send_sync::<scientific_workflow::CpuAllocation>();
 
     #[allow(unused_imports)]
     use scientific_workflow::prelude::{
-        ExecutionUnit, InitializationContext, MemberCompletion, MemberView, ObservationError,
-        ObservationPlan, ObservationStream, PayloadInsertError, SeedError, StateError, StateSeries,
-        StateSeriesError, StateSeriesPushError, StateTime, SystemState, SystemStateSchema,
-        UnitResult, WorkflowError, execution_unit, run,
+        ComputeRequirement, CpuAllocation, ExecutionUnit, InitializationContext, MemberCompletion,
+        MemberView, ObservationError, ObservationPlan, ObservationStream, PayloadInsertError,
+        SeedError, StateError, StateSeries, StateSeriesError, StateSeriesPushError, StateTime,
+        SystemState, SystemStateSchema, UnitResult, WorkflowError, execution_unit, run,
     };
 }
 

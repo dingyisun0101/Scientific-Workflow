@@ -47,6 +47,13 @@ per-study budgets bound internal parallelism, and task commits support partial
 recovery. All campaign member closures are captured before any member starts. Capture precedes launch; retention verifies reproduction/processed
 products and journals removal. See the API map, protocol/socket.md and migration.
 
+Backend-managed numerical units declare `ExecutionUnit::COMPUTE =
+ComputeRequirement::ExclusiveCpu`. Study validates whole-process CPU capacity;
+Runtime reserves it across replicates and bypasses task-private Rayon. An opaque
+`CpuAllocation` keeps admission and allocation reporting alive through the last
+backend owner. Workflow imports no CubeCL or staged types. Native workloads keep
+their existing private-pool policy. GPU admission remains future work.
+
 Actual implementation units in the maintained Cargo package:
 
 ```text
@@ -185,6 +192,8 @@ rust/src/
   task/execution.rs
   task/project.rs
   task/tests/task_workflow.rs
+  task/resources.rs
+  task/resources/allocation.rs
   task/unit.rs
   task.rs
   test_support.rs

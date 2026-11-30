@@ -8,11 +8,11 @@ use crate::config::{ResolvedExecutionUnitParameters, ResolvedProgramTask};
 use crate::observation::BoundObservationPlan;
 use crate::state::SystemStateSchema;
 
-use super::TaskResult;
 use super::execution::{
     ExecutionUnitDefinition, ProgramDefinition, TaskDefinition, TaskExecutionHost,
 };
 use super::unit::ExecutionUnit;
+use super::{ComputeRequirement, TaskResult};
 
 /// A reusable type-erased workload definition.
 ///
@@ -37,6 +37,7 @@ enum TaskDescriptor {
     ExecutionUnit {
         parameters: ResolvedExecutionUnitParameters,
         state: Box<str>,
+        compute: ComputeRequirement,
     },
     Program(ResolvedProgramTask),
 }
@@ -85,7 +86,11 @@ impl Task {
                 schema,
                 observation_plan,
             )),
-            descriptor: TaskDescriptor::ExecutionUnit { parameters, state },
+            descriptor: TaskDescriptor::ExecutionUnit {
+                parameters,
+                state,
+                compute: U::COMPUTE,
+            },
         }
     }
 
@@ -100,6 +105,14 @@ impl Task {
         match self.descriptor {
             TaskDescriptor::ExecutionUnit { .. } => TaskKind::ExecutionUnit,
             TaskDescriptor::Program(_) => TaskKind::Program,
+        }
+    }
+
+    /// Returns the unit-owned admission contract, if this is a linked unit.
+    pub(crate) fn compute_requirement(&self) -> Option<ComputeRequirement> {
+        match self.descriptor {
+            TaskDescriptor::ExecutionUnit { compute, .. } => Some(compute),
+            TaskDescriptor::Program(_) => None,
         }
     }
 
@@ -119,9 +132,9 @@ impl Task {
 
     pub(crate) fn execution_unit_provenance(&self) -> Option<ExecutionUnitTaskProvenance<'_>> {
         match &self.descriptor {
-            TaskDescriptor::ExecutionUnit { parameters, state } => {
-                Some(ExecutionUnitTaskProvenance { parameters, state })
-            }
+            TaskDescriptor::ExecutionUnit {
+                parameters, state, ..
+            } => Some(ExecutionUnitTaskProvenance { parameters, state }),
             TaskDescriptor::Program(_) => None,
         }
     }

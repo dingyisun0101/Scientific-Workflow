@@ -584,6 +584,11 @@ impl StudyTask {
         self.task.kind()
     }
 
+    /// Returns the linked unit's backend-independent admission request.
+    pub(crate) fn compute_requirement(&self) -> Option<crate::task::ComputeRequirement> {
+        self.task.compute_requirement()
+    }
+
     pub(crate) fn kind_name(&self) -> &'static str {
         self.task.kind_name()
     }

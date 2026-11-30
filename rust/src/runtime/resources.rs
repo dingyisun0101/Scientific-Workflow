@@ -5,7 +5,7 @@ mod compute;
 
 use serde_json::Value;
 use std::collections::BTreeMap;
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, OnceLock};
 use std::time::{Duration, Instant};
 
 use crate::config::ComputeMode;
@@ -38,19 +38,24 @@ struct ReportedAllocations {
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(super) enum TaskResourceRequirement {
     AutoInProcess,
-    IsolatedInProcess { threads: usize },
-    External { threads: usize },
+    /// Whole-budget numerical execution owned by the unit's backend.
+    ExclusiveCpu,
+    IsolatedInProcess {
+        threads: usize,
+    },
+    External {
+        threads: usize,
+    },
 }
 
 /// One lifetime lease coupling task admission with any task-private compute pool.
 pub(super) struct TaskResourceLease {
-    key: Option<(u64, u64)>,
     coordinator: ResourceCoordinator,
     requirement: TaskResourceRequirement,
     compute: Option<ComputeLease>,
     // Declared after `compute` so admission is released only after the pool
     // unregisters during field destruction.
-    _admission: ResourceLease,
+    _admission: Arc<AdmittedTask>,
 }
 
 impl ResourceCoordinator {
@@ -70,6 +75,11 @@ impl ResourceCoordinator {
     ) -> Option<TaskResourceLease> {
         let admission_requirement = match requirement {
             TaskResourceRequirement::AutoInProcess => admission::ResourceRequirement::AutoInProcess,
+            TaskResourceRequirement::ExclusiveCpu => {
+                admission::ResourceRequirement::IsolatedInProcess {
+                    threads: self.total_threads,
+                }
+            }
             TaskResourceRequirement::IsolatedInProcess { threads } => {
                 admission::ResourceRequirement::IsolatedInProcess { threads }
             }
@@ -80,11 +90,14 @@ impl ResourceCoordinator {
         self.admission
             .try_acquire(admission_requirement)
             .map(|admission| TaskResourceLease {
-                key: None,
                 coordinator: self.clone(),
                 requirement,
                 compute: None,
-                _admission: admission,
+                _admission: Arc::new(AdmittedTask {
+                    key: OnceLock::new(),
+                    working: self.working.clone(),
+                    _lease: admission,
+                }),
             })
     }
 
@@ -140,7 +153,10 @@ impl TaskResourceLease {
         output_ordinal: u64,
         identity: &str,
     ) -> Result<(), ComputeError> {
-        self.key = Some((replicate, output_ordinal));
+        self._admission
+            .key
+            .set((replicate, output_ordinal))
+            .expect("a task activates its admission exactly once");
         self.coordinator
             .working
             .lock()
@@ -151,6 +167,9 @@ impl TaskResourceLease {
                     identity: identity.into(),
                     external_threads: match self.requirement {
                         TaskResourceRequirement::External { threads } => Some(threads),
+                        TaskResourceRequirement::ExclusiveCpu => {
+                            Some(self.coordinator.total_threads)
+                        }
                         _ => None,
                     },
                 },
@@ -158,7 +177,9 @@ impl TaskResourceLease {
         let fixed_threads = match self.requirement {
             TaskResourceRequirement::AutoInProcess => None,
             TaskResourceRequirement::IsolatedInProcess { threads } => Some(threads),
-            TaskResourceRequirement::External { .. } => return Ok(()),
+            TaskResourceRequirement::External { .. } | TaskResourceRequirement::ExclusiveCpu => {
+                return Ok(());
+            }
         };
         self.compute = Some(self.coordinator.compute.register(
             replicate,
@@ -177,32 +198,59 @@ impl TaskResourceLease {
 
     pub(super) const fn threads(&self) -> usize {
         match self.requirement {
-            TaskResourceRequirement::AutoInProcess => self.coordinator.total_threads,
+            TaskResourceRequirement::AutoInProcess | TaskResourceRequirement::ExclusiveCpu => {
+                self.coordinator.total_threads
+            }
             TaskResourceRequirement::IsolatedInProcess { threads }
             | TaskResourceRequirement::External { threads } => threads,
         }
     }
 
     pub(super) fn run(&self, operation: &mut (dyn FnMut() -> TaskResult + Send)) -> TaskResult {
+        if self.requirement == TaskResourceRequirement::ExclusiveCpu {
+            return operation();
+        }
         self.compute
             .as_ref()
             .expect("execution-unit task activated its compute allocation")
             .run(operation)
     }
 
+    /// Retains real admission for resident objects that outlive the task host.
+    pub(super) fn cpu_allocation(&self) -> Option<crate::task::CpuAllocation> {
+        (self.requirement == TaskResourceRequirement::ExclusiveCpu).then(|| {
+            crate::task::CpuAllocation::new(self.coordinator.total_threads, self._admission.clone())
+        })
+    }
+
     pub(super) fn compute_provenance(&self) -> Option<Value> {
-        self.compute.as_ref().map(ComputeLease::provenance)
+        if self.requirement == TaskResourceRequirement::ExclusiveCpu {
+            Some(
+                serde_json::json!({"ownership": "backend", "resource": "exclusive_cpu", "capacity": self.coordinator.total_threads}),
+            )
+        } else {
+            self.compute.as_ref().map(ComputeLease::provenance)
+        }
     }
 }
 
-impl Drop for TaskResourceLease {
+/// Couples truthful allocation reporting and admission to the final resource owner.
+struct AdmittedTask {
+    /// Assigned once when an admitted task becomes working.
+    key: OnceLock<(u64, u64)>,
+    /// Reports the reservation even if resident values outlive their task host.
+    working: Arc<Mutex<BTreeMap<(u64, u64), WorkingTask>>>,
+    /// Released only after the final backend token and host lease disappear.
+    _lease: ResourceLease,
+}
+
+impl Drop for AdmittedTask {
     fn drop(&mut self) {
-        if let Some(key) = self.key {
-            self.coordinator
-                .working
+        if let Some(key) = self.key.get() {
+            self.working
                 .lock()
                 .unwrap_or_else(std::sync::PoisonError::into_inner)
-                .remove(&key);
+                .remove(key);
         }
     }
 }
@@ -211,6 +259,66 @@ impl Drop for TaskResourceLease {
 mod tests {
     use super::*;
     use crate::runtime::{PresentationFailure, RuntimeEvent, RuntimeObserver};
+
+    #[test]
+    fn backend_cpu_reserves_the_whole_budget_without_a_rayon_pool() {
+        let coordinator = ResourceCoordinator::new(4, ComputeMode::Auto);
+        let mut lease = coordinator
+            .try_acquire(TaskResourceRequirement::ExclusiveCpu)
+            .unwrap();
+        lease.activate(0, 0, "backend").unwrap();
+        assert!(coordinator.compute.allocations().is_empty());
+        lease
+            .run(&mut || {
+                assert!(rayon::current_thread_index().is_none());
+                Ok(())
+            })
+            .unwrap();
+        let allocation = lease.cpu_allocation().unwrap();
+        assert_eq!(allocation.capacity(), 4);
+        for request in [
+            TaskResourceRequirement::AutoInProcess,
+            TaskResourceRequirement::IsolatedInProcess { threads: 1 },
+            TaskResourceRequirement::External { threads: 1 },
+            TaskResourceRequirement::ExclusiveCpu,
+        ] {
+            assert!(coordinator.try_acquire(request).is_none());
+        }
+        drop(lease);
+        assert_eq!(coordinator.working.lock().unwrap().len(), 1);
+        assert!(
+            coordinator
+                .try_acquire(TaskResourceRequirement::AutoInProcess)
+                .is_none()
+        );
+        drop(allocation);
+        assert!(coordinator.working.lock().unwrap().is_empty());
+        assert!(
+            coordinator
+                .try_acquire(TaskResourceRequirement::AutoInProcess)
+                .is_some()
+        );
+    }
+
+    #[test]
+    fn backend_failure_and_unwind_release_admission_after_the_last_owner() {
+        let coordinator = ResourceCoordinator::new(2, ComputeMode::Auto);
+        let outcome = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+            let mut lease = coordinator
+                .try_acquire(TaskResourceRequirement::ExclusiveCpu)
+                .unwrap();
+            lease.activate(0, 0, "failure").unwrap();
+            assert!(lease.run(&mut || Err("backend failed".into())).is_err());
+            panic!("unit panicked");
+        }));
+        assert!(outcome.is_err());
+        assert!(
+            coordinator
+                .try_acquire(TaskResourceRequirement::ExclusiveCpu)
+                .is_some()
+        );
+    }
+
     #[test]
     fn allocation_reports_follow_rebalancing_and_external_release_across_replicates() {
         type Reports = Arc<Mutex<Vec<Vec<usize>>>>;

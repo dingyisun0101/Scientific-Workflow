@@ -83,3 +83,10 @@ their separate durability contracts. Include many-task/slow-storage contention
 checks when changing progress. Follow [0.18 migration](migration-0.18.md) and the
 [registry retirement plan](crate-retirement-plan.md); registry removal is a separate
 action, not a way to fix local lockfiles.
+
+Backend-managed CPU ExecutionUnits declare `COMPUTE = ComputeRequirement::ExclusiveCpu`.
+The study and any isolated task budget must cover the whole process-visible CPU
+set. Clone `InitializationContext::cpu_allocation()` into the backend resource
+owner; synchronize work before returning from initialize/step. Workflow owns
+admission, cancellation and recording, while the backend owns numerical workers.
+No CubeCL or staged dependency belongs in Workflow's runtime or client contracts.

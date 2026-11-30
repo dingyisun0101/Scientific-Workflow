@@ -457,6 +457,12 @@ fn task_resource_requirement(
     compute_mode: crate::config::ComputeMode,
 ) -> TaskResourceRequirement {
     match task.kind() {
+        TaskKind::ExecutionUnit
+            if task.compute_requirement()
+                == Some(crate::task::ComputeRequirement::ExclusiveCpu) =>
+        {
+            TaskResourceRequirement::ExclusiveCpu
+        }
         TaskKind::ExecutionUnit => match compute_mode {
             crate::config::ComputeMode::Auto => TaskResourceRequirement::AutoInProcess,
             crate::config::ComputeMode::Isolated => TaskResourceRequirement::IsolatedInProcess {

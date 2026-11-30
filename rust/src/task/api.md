@@ -30,15 +30,22 @@ the trait implementor itself. An ensemble also implements `ExecutionUnit`
 directly, reports several members, and keeps its shared inputs, batching,
 synchronization, and internal parallelism private.
 
-Associated constant and type:
+Associated constants and type:
 
 - `THREAD_COUNT_INVARIANT: bool` defaults to `false`. Set it to `true` only
   when initialization and every `step` are correct for any positive private
   Rayon-pool size and remain correct if that size changes between calls. Study
-  rejects a unit with the default value when `compute.mode` is `auto`, before
+  rejects a `WorkflowPool` unit with the default value when `compute.mode` is `auto`, before
   output or workers exist. The declaration is unnecessary in `isolated`, whose
   task allocation is fixed. This is a semantic safety contract rather than a
   request for a particular thread count.
+
+- `COMPUTE: ComputeRequirement` defaults to `WorkflowPool`. Choose
+  `ExclusiveCpu` when a backend owns the process CPU set. Workflow then
+  reserves that whole capacity across replicates, calls the unit directly and
+  supplies `InitializationContext::cpu_allocation()`. This mode does not use
+  Rayon rebalancing or require `THREAD_COUNT_INVARIANT`. Partial study or
+  isolated-task budgets fail during Study validation.
 
 - `Constants: DeserializeOwned + 'static` is the complete Config-supplied value.
   Constants need not be `Send` or `Sync`: Study and Runtime independently
@@ -82,9 +89,9 @@ Methods:
 Workflow checks cancellation and automatic reallocation between calls to
 `step`; implementations should return in bounded time if responsive
 cancellation or prompt rebalancing matters. Initialization and each step run
-inside that task's current private Rayon pool. Internal worker parallelism must
-join before the call returns so every exposed state is coherent and the pool
-can be safely replaced before the next call.
+inside the task's private Rayon pool for `WorkflowPool`, or directly for
+`ExclusiveCpu`. Backend work must join or synchronize before returning so every
+exposed state is coherent and resource ownership remains truthful.
 
 ### `InitializationContext`
 
@@ -94,6 +101,11 @@ code borrows it and cannot construct or customize it. It is `Send + Sync` but
 not `Clone`; initialization may share the borrow with scoped worker threads,
 and the unit cannot retain it after `initialize` returns.
 
+- `cpu_allocation(&self) -> Option<&CpuAllocation>` borrows the accepted CPU
+  reservation for `ExclusiveCpu`. Clone the opaque token into the backend
+  resource owner. The final token retains both admission and allocation reporting
+  even if resident buffers outlive the task host. Its `capacity()` is a CPU
+  budget, not an operating-system thread limit. Native pool units receive `None`.
 - `has_master_seed(&self) -> bool` reports whether the optional top-level
   `study.json.seed` exists. Merely inspecting this value records nothing.
 - `dependencies(&self) -> &task::dependencies::Dependencies` borrows completed summaries from
@@ -205,8 +217,8 @@ An optional task-level `seed: {"purpose":"..."}` declaration is carried
 through this private invocation path; it does not add a public Rust program
 trait or expose the study master seed to the child. The private descriptor also
 retains the Config-validated external thread request so Study can inspect it and
-Runtime can enforce the global compute budget; execution units retain no
-per-task resource setting.
+Runtime can enforce the global compute budget; execution units declare compute ownership through `COMPUTE`; isolated native
+units also retain their configured task thread request.
 
 ## Advanced API
 

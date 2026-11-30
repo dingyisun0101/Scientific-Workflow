@@ -6,7 +6,7 @@ use crate::config::{
     ComputeMode, PhaseSpecification, ProjectSpecification, ResolvedTask, StateSchemaDocument,
 };
 use crate::state::{SystemStateSchema, schema_from_json_value};
-use crate::task::{ExecutionUnitCatalog, Task};
+use crate::task::{ComputeRequirement, ExecutionUnitCatalog, Task};
 
 use super::error::StudyError;
 use super::plan::{StudyPhase, StudyPlan, StudyTask};
@@ -51,7 +51,31 @@ pub(crate) fn compile(
                                 execution_unit: parameters.execution_unit().to_owned(),
                             }
                         })?;
-                    if project.manifest().compute_mode() == ComputeMode::Auto
+                    if registration.compute_requirement() == ComputeRequirement::ExclusiveCpu {
+                        let required = std::thread::available_parallelism()
+                            .map_err(|source| {
+                                StudyError::execution_unit_preflight(
+                                    phase.name(),
+                                    parameters.execution_unit(),
+                                    parameters.ordinal(),
+                                    Box::new(source),
+                                )
+                            })?
+                            .get();
+                        let budget = project.manifest().threads();
+                        let requested = threads.unwrap_or(budget);
+                        if budget != required || requested != required {
+                            return Err(StudyError::ExclusiveCpuBudget {
+                                phase: phase.name().to_owned(),
+                                execution_unit: parameters.execution_unit().to_owned(),
+                                required,
+                                budget,
+                                requested,
+                            });
+                        }
+                    }
+                    if registration.compute_requirement() == ComputeRequirement::WorkflowPool
+                        && project.manifest().compute_mode() == ComputeMode::Auto
                         && !registration.thread_count_invariant()
                     {
                         return Err(StudyError::AutoComputeRequiresInvariantUnit {

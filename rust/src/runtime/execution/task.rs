@@ -89,6 +89,7 @@ pub(super) fn run_task(
             execution_unit_key,
             dependencies,
         )
+        .with_cpu_allocation(resources.cpu_allocation())
     });
     let provenance = task.execution_unit_provenance().map(|provenance| {
         let mut parameters = runtime.config_snapshot.parameters().clone();

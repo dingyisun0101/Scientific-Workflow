@@ -8,7 +8,10 @@ No public execution API. Applications use root run/start/check and RunHandle. Ru
 
 ## Advanced API
 
-Crate-private execute_at consumes StudyPlan and a journal observer. StudyExecutor is the lower-domain port for strictly serial campaign execution. Task receipts commit independently after verified output publication.
+Crate-private execute_at consumes StudyPlan and a journal observer. StudyExecutor is the lower-domain port for strictly serial campaign execution. Task receipts commit independently after verified output publication. Backend-managed
+exclusive CPU units bypass private Rayon pools. Their opaque admission tokens
+retain reservations and allocation reporting through the final resident owner;
+capacity is distinct from backend worker-thread count.
 
 ## Example
 
