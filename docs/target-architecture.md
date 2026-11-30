@@ -81,6 +81,7 @@ rust/src/
   config/program.rs
   config/python.rs
   config/runtime.rs
+  config/simulation.rs
   config/specification.rs
   config/store.rs
   config/tests/config_workflow.rs
@@ -162,6 +163,7 @@ rust/src/
   seal.rs
   state/api.md
   state/error.rs
+  state/measurement.rs
   state/schema.rs
   state/series.rs
   state/state.rs
@@ -194,6 +196,12 @@ rust/src/
   task/tests/task_workflow.rs
   task/resources.rs
   task/resources/allocation.rs
+  task/simulation.rs
+  task/simulation/contract.rs
+  task/simulation/execution.rs
+  task/simulation/recording.rs
+  task/simulation/tests.rs
+  task/simulation/api.md
   task/unit.rs
   task.rs
   test_support.rs
@@ -221,3 +229,11 @@ barriers retain their durability contracts. See [the socket contract](../protoco
 Tests live alongside subsystem implementations, in rust/tests, python/tests,
 scripts/test_upgrade.py and scripts/test_storage.py. Documentation lives in docs,
 module api.md guides, package readmes and normative protocol contracts.
+
+
+The test-branch simulation facade is owned by Task and reexported at the root as
+`simulation`. Model registration lowers to the same uniform execution driver;
+Config owns strict run/record declarations, Observation owns bound cadence, and
+Task's private adapter materializes only due named observations. Its host state
+is an ephemeral observation projection. Numerical libraries and backends are not
+Workflow dependencies. See `rust/src/task/simulation/api.md`.

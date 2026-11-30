@@ -37,3 +37,9 @@ cargo install scientific-workflow --version 0.18.1 --features cli,dashboard --bi
 Progress persistence is coalesced off the model-stepping thread; lifecycle facts
 and final authoritative publication remain durable. See
 [package migration](https://github.com/dingyisun0101/Scientific-Workflow/blob/main/docs/migration-0.18.md).
+
+On the integration test branch, deferred models can implement
+`simulation::Simulation` and register with `#[simulation("model-name")]`.
+Workflow supplies the task bridge and requests only observations due under the
+task's `run_until` and `record` declarations. Numerical models and their backends
+remain independent of the engine. See [simulation authoring](src/task/simulation/api.md).

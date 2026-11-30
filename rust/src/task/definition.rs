@@ -94,6 +94,37 @@ impl Task {
         }
     }
 
+    /// Adapts a registered deferred simulation through the existing task driver.
+    pub(crate) fn for_simulation<Model: crate::simulation::Simulation>(
+        parameters: ResolvedExecutionUnitParameters,
+        state: Box<str>,
+        schema: SystemStateSchema,
+        observation_plan: BoundObservationPlan,
+    ) -> Self {
+        let definition =
+            ExecutionUnitDefinition::<crate::simulation::SimulationExecution<Model>>::new(
+                parameters.clone(),
+                schema,
+                observation_plan,
+            )
+            .with_initializer(|parameters, schema, context| {
+                crate::simulation::initialize_simulation::<Model>(
+                    parameters.decode()?,
+                    schema,
+                    context,
+                    parameters,
+                )
+            });
+        Self {
+            definition: Arc::new(definition),
+            descriptor: TaskDescriptor::ExecutionUnit {
+                parameters,
+                state,
+                compute: Model::COMPUTE,
+            },
+        }
+    }
+
     pub(crate) fn for_program(program: ResolvedProgramTask) -> Self {
         Self {
             definition: Arc::new(ProgramDefinition::new(program.clone())),

@@ -15,3 +15,8 @@ pub use crate::{
 
 #[cfg(feature = "macros")]
 pub use crate::execution_unit;
+
+// Simulation authors use a reusable adapter rather than implementing task machinery.
+#[cfg(feature = "macros")]
+pub use crate::simulation;
+pub use crate::simulation::{RunningSimulation, Simulation};

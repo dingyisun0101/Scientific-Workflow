@@ -65,12 +65,16 @@ pub use engine::RunHandle;
 #[cfg(feature = "runtime")]
 pub use error::WorkflowError;
 #[cfg(feature = "macros")]
-pub use scientific_workflow_macros::execution_unit;
+pub use scientific_workflow_macros::{execution_unit, simulation};
 #[cfg(feature = "runtime")]
 pub use task::{
     ComputeRequirement, CpuAllocation, ExecutionUnit, InitializationContext, MemberCompletion,
     MemberView, SeedError, UnitResult,
 };
+
+/// Deferred scientific models and their backend-independent execution protocol.
+#[cfg(feature = "runtime")]
+pub use task::simulation;
 
 /// Starts an independent engine for the input folder after complete validation and capture.
 ///

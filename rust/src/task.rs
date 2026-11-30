@@ -17,6 +17,8 @@ mod execution;
 mod resources;
 pub use resources::{ComputeRequirement, CpuAllocation};
 pub mod project;
+/// Deferred model authoring with automatic Workflow execution and observation.
+pub mod simulation;
 mod unit;
 
 #[cfg(test)]

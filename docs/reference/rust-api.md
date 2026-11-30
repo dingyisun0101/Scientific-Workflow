@@ -6,6 +6,7 @@
 | study | immutable StudyPlan and borrowed plan summaries |
 | campaign | CampaignPlan load/check and ordered intent |
 | task | ExecutionUnit, InitializationContext, TaskContext and typed dependencies |
+| simulation | Deferred Simulation, RunningSimulation, and automatic task adaptation |
 | state / observation | canonical model state, schemas, member views and observation meaning |
 | persistence | verified recording readers and payload decoders |
 | artifact | StorageLocation, ArtifactLocator/Ref/Set, RunArchive, protected materialization |

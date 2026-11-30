@@ -384,3 +384,11 @@ Explicit group_seed(group,purpose) shares a study/replicate stream across tasks;
 member_seed and shared_seed retain task scope. Workflow records requested streams,
 and actual-content assertions independently verify equal scientific preparation.
 ArtifactSet readers/materializations share the public verified storage SDK.
+
+## Deferred simulation authoring
+
+For independently usable numerical models, prefer the
+[Simulation contract](simulation/api.md) and `#[simulation("model-name")]`.
+Workflow generates the ordinary execution bridge from deferred construction,
+bounded scientific advancement, and named observations. The advanced ExecutionUnit
+contract above supplies ensembles and other custom coordination.

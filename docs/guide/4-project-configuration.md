@@ -69,3 +69,27 @@ to 0. Declare all scientific external dependencies before launch.
 
 Full replay requires a study-owned `verification` program or Python declaration
 and an explicit nonempty `criteria` object. See [sealing](../reference/sealing.md).
+
+## Registered simulations on the test branch
+
+A registered `Simulation` can be selected directly. Keep its scientific target and
+recording intent together in the task declaration:
+
+```json
+{
+  "simulation": "fluid-relaxation",
+  "run_until": {"iteration": 10000},
+  "record": {
+    "kinetic_energy": {"every_iterations": 100},
+    "velocity_field": {"at": ["initial", "final"]}
+  }
+}
+```
+
+Names must be exported by that model's observation schema. Runtime requests only
+observables due now and always includes the successful final boundary. Sampling
+intervals must be positive; `at` currently supports exactly initial and final.
+Model parameters live under `fluid-relaxation` in `parameters.json`; operational
+budgets and storage live in `runtime.json`. A simulation declaration requires all
+three keys above and cannot also select `execution_unit`, `program`, `python`, or
+an external `state` schema. See the [model contract](../../rust/src/task/simulation/api.md).

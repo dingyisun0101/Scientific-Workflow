@@ -52,6 +52,19 @@ impl ExecutionUnitRegistration {
         }
     }
 
+    /// Registers a model factory with the generic simulation execution bridge.
+    /// Used only by the public simulation declaration macro.
+    pub const fn simulation<Model: crate::simulation::Simulation>(key: &'static str) -> Self {
+        Self {
+            key,
+            make_task: Task::for_simulation::<Model>,
+            preflight: crate::simulation::preflight_simulation::<Model>,
+            standard_state_schema: || Some(Model::observation_schema()),
+            thread_count_invariant: Model::THREAD_COUNT_INVARIANT,
+            compute: Model::COMPUTE,
+        }
+    }
+
     pub(crate) fn make_task(
         self,
         parameters: ResolvedExecutionUnitParameters,
@@ -171,6 +184,9 @@ fn preflight_execution_unit<U>(
 where
     U: ExecutionUnit,
 {
+    if parameters.simulation_plan().is_some() {
+        return Err("a simulation task requires a registered Simulation implementation".into());
+    }
     let constants: U::Constants = parameters.decode()?;
     let plan = U::preflight(&constants, schema)?;
     Ok(BoundObservationPlan::bind(plan, schema)?)

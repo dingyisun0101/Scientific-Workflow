@@ -24,3 +24,17 @@ fn expand_registration(attribute: TokenStream, item: TokenStream) -> TokenStream
     }
     .into()
 }
+
+/// Registers a deferred `Simulation` implementation and generates its task bridge.
+#[proc_macro_attribute]
+pub fn simulation(attribute: TokenStream, item: TokenStream) -> TokenStream {
+    let key = parse_macro_input!(attribute as LitStr);
+    let implementation = parse_macro_input!(item as ItemImpl);
+    let simulation_type = &implementation.self_ty;
+    quote! {
+        #implementation
+        ::scientific_workflow::__private::inventory::submit! {
+            ::scientific_workflow::__private::ExecutionUnitRegistration::simulation::<#simulation_type>(#key)
+        }
+    }.into()
+}

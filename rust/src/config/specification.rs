@@ -212,6 +212,7 @@ impl ProjectSpecification {
                 match task {
                     ParsedTask::ExecutionUnit {
                         execution_unit,
+                        simulation,
                         active,
                         state,
                         timeout,
@@ -259,7 +260,8 @@ impl ProjectSpecification {
                                         ordinal,
                                         value.clone(),
                                         timeout,
-                                    ),
+                                    )
+                                    .with_simulation_plan(simulation.clone()),
                                     state: state.clone(),
                                     threads,
                                 });

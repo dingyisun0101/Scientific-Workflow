@@ -139,7 +139,11 @@ pub(crate) struct ExecutionUnitDefinition<U> {
     parameters: ResolvedExecutionUnitParameters,
     schema: SystemStateSchema,
     observation_plan: BoundObservationPlan,
-    marker: std::marker::PhantomData<fn() -> U>,
+    initialize: fn(
+        &ResolvedExecutionUnitParameters,
+        &SystemStateSchema,
+        &InitializationContext,
+    ) -> TaskResult<U>,
 }
 
 impl<U> ExecutionUnitDefinition<U>
@@ -155,8 +159,25 @@ where
             parameters,
             schema,
             observation_plan,
-            marker: std::marker::PhantomData,
+            initialize: |parameters, schema, context| {
+                U::initialize(parameters.decode()?, schema, context)
+            },
         }
+    }
+}
+
+impl<U: ExecutionUnit> ExecutionUnitDefinition<U> {
+    /// Uses a specialized adapter while retaining the uniform execution driver.
+    pub(super) fn with_initializer(
+        mut self,
+        initialize: fn(
+            &ResolvedExecutionUnitParameters,
+            &SystemStateSchema,
+            &InitializationContext,
+        ) -> TaskResult<U>,
+    ) -> Self {
+        self.initialize = initialize;
+        self
     }
 }
 
@@ -177,8 +198,7 @@ where
             .expect("an execution-unit task retains an initialization context");
         let mut initialized = None;
         host.compute(&mut || {
-            let constants: U::Constants = self.parameters.decode()?;
-            initialized = Some(U::initialize(constants, &schema, context)?);
+            initialized = Some((self.initialize)(&self.parameters, &schema, context)?);
             Ok(())
         })?;
         let mut unit = initialized.expect("successful initialization returns a unit");

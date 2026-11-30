@@ -393,3 +393,10 @@ schema, state-series mutable-state accessor, `StateSeriesView`, stringly typed
 path loader, persistence codec, task context, or scheduler hook in this
 subsystem. Replacement implementations may change internal allocation and
 erasure strategies while preserving the documented public contracts.
+
+
+The simulation-authoring facade also exposes `Measurement::new(typed_result)` as
+an owned handoff to Workflow. It moves the existing allocation, retains the concrete
+payload type, and performs no cloning or JSON conversion. Only Task's private
+simulation adapter inserts these measurements into its ephemeral observation
+projection; ordinary typed SystemState access and fixed slot contracts apply.

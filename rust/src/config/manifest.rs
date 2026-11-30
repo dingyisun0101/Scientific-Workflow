@@ -176,6 +176,7 @@ pub(crate) struct ParsedPhase {
 pub(crate) enum ParsedTask {
     ExecutionUnit {
         execution_unit: Box<str>,
+        simulation: Option<super::SimulationPlan>,
         active: bool,
         state: Option<Box<str>>,
         timeout: Option<Duration>,
@@ -555,7 +556,29 @@ pub(crate) fn parse(
                     Ok(seed.purpose.into_boxed_str())
                 })
                 .transpose()?;
-            match (task.execution_unit, task.program, task.python) {
+            let simulation = match (task.simulation, task.run_until, task.record) {
+                (Some(simulation_name), Some(run_until), Some(record))
+                    if task.execution_unit.is_none()
+                        && task.program.is_none()
+                        && task.python.is_none()
+                        && task.state.is_none() =>
+                {
+                    Some((simulation_name, super::SimulationPlan { run_until, record }))
+                }
+                (None, None, None) => None,
+                _ => {
+                    return Err(ConfigError::invalid(
+                        path,
+                        &pointer,
+                        "a simulation task requires exactly `simulation`, `run_until`, and `record`; it cannot also select execution_unit, program, python, or state",
+                    ));
+                }
+            };
+            let (execution_unit, simulation_plan) = match simulation {
+                Some((simulation_name, declaration)) => (Some(simulation_name), Some(declaration)),
+                None => (task.execution_unit, None),
+            };
+            match (execution_unit, task.program, task.python) {
                 (Some(execution_unit), None, None)
                     if task.args.is_empty() && seed_purpose.is_none() =>
                 {
@@ -594,6 +617,7 @@ pub(crate) fn parse(
                     }
                     tasks.push(ParsedTask::ExecutionUnit {
                         execution_unit: execution_unit.into_boxed_str(),
+                        simulation: simulation_plan,
                         active: task.active.unwrap_or(true),
                         state: task.state.map(String::into_boxed_str),
                         timeout,
@@ -864,6 +888,12 @@ struct RawTask {
     artifacts: crate::artifact::ArtifactDeclarations,
     #[serde(default)]
     execution_unit: Option<String>,
+    #[serde(default)]
+    simulation: Option<String>,
+    #[serde(default)]
+    run_until: Option<super::RunUntil>,
+    #[serde(default)]
+    record: Option<BTreeMap<String, super::RecordingSchedule>>,
     #[serde(default)]
     active: Option<bool>,
     #[serde(default)]

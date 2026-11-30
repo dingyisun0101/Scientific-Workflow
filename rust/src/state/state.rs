@@ -137,6 +137,34 @@ impl ValueType {
 }
 
 impl SystemState {
+    /// Moves an already-owned observation into the ephemeral recording projection.
+    /// Validation preserves the slot's established concrete type and old payload.
+    pub(crate) fn insert_measurement(
+        &mut self,
+        key: &str,
+        measurement: super::measurement::Measurement,
+    ) -> Result<(), StateError> {
+        let index = self.spec.index_of(key)?;
+        let slot = &mut self.slots[index];
+        let incoming_type = ValueType {
+            id: measurement.value.type_id(),
+            name: measurement.value.type_name(),
+        };
+        if let Some(definition) = slot.definition {
+            if definition.id != incoming_type.id {
+                return Err(StateError::TypeMismatch {
+                    field: key.to_owned(),
+                    expected: definition.name,
+                    actual: incoming_type.name,
+                });
+            }
+        } else {
+            slot.definition = Some(incoming_type);
+        }
+        slot.value = Some(measurement.value);
+        Ok(())
+    }
+
     /// Creates an empty state from a validated specification.
     ///
     /// This constructor is crate-private so an external caller cannot create a

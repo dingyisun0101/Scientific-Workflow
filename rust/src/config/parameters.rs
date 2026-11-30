@@ -29,8 +29,25 @@ impl ResolvedExecutionUnitParameters {
                 ordinal,
                 value,
                 timeout,
+                simulation: None,
             }),
         }
+    }
+
+    /// Attaches Config's separately authored simulation run intent.
+    pub(crate) fn with_simulation_plan(
+        mut self,
+        simulation: Option<super::SimulationPlan>,
+    ) -> Self {
+        Arc::get_mut(&mut self.inner)
+            .expect("new parameters are uniquely owned")
+            .simulation = simulation;
+        self
+    }
+
+    /// Borrows the simulation declaration without mixing it into scientific parameters.
+    pub(crate) fn simulation_plan(&self) -> Option<&super::SimulationPlan> {
+        self.inner.simulation.as_ref()
     }
 
     /// Returns the stable manifest key selecting a compiled execution unit.
@@ -96,4 +113,5 @@ struct ResolvedExecutionUnitParametersInner {
     ordinal: u64,
     value: Value,
     timeout: Option<std::time::Duration>,
+    simulation: Option<super::SimulationPlan>,
 }

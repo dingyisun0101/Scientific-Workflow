@@ -90,3 +90,12 @@ set. Clone `InitializationContext::cpu_allocation()` into the backend resource
 owner; synchronize work before returning from initialize/step. Workflow owns
 admission, cancellation and recording, while the backend owns numerical workers.
 No CubeCL or staged dependency belongs in Workflow's runtime or client contracts.
+
+On the simulation-authoring test branch, prefer `#[simulation("model-name")]`
+for a deferred numerical model. Implement the public Simulation/RunningSimulation
+contracts beside the independent numerical API; see
+[the contract](../rust/src/task/simulation/api.md). Put `simulation`, `run_until`,
+and `record` in the study task, and scientific values in its parameters section.
+Use model-owned observable names. Do not create an authoritative host state mirror
+or initialize numerical state during effect-free model definition/preflight.
+Advanced ExecutionUnit remains appropriate for ensembles and custom coordination.
