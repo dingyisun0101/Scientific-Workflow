@@ -145,21 +145,20 @@ Workflow peers use these crate-visible contracts:
   Study. Its stream and axis accessors supply immutable scientific descriptors.
 - `BoundObservationStream` exposes one normalized stream name, canonical field
   order, cadence, and bound schema metadata to Persistence.
-- `ObservationSession` owns accepted-iteration markers. `new`, `observe`, and
-  `observe_final` select due streams, enforce order/schema identity, and return
-  canonical encoded records failure-atomically.
-- `EncodedObservation::into_parts()` returns
-  `(stream_name, StateTime, Vec<u8>)`: owned canonical JSON bytes that can cross
-  into an asynchronous writer without retaining a borrow of mutable state.
+- `ObservationSession::stage` selects due streams, checks ordering and schema,
+  and invokes a private `ObservationSink` for each canonical encoding. It returns
+  an `ObservationBatch` without advancing accepted-iteration markers.
+- `ObservationSink` is implemented by Persistence. It receives the stream name,
+  scientific time, and a synchronous encoder over `std::io::Write`; it supplies
+  bounded staging without importing storage policy into Observation.
+- `ObservationSession::commit` publishes a successfully accepted batch's markers.
+  A later stream's serialization failure therefore submits nothing and advances
+  no marker, even when earlier records have spilled privately.
 
-The owned byte handoff is an intentional efficiency boundary. Scientific state
-payloads are not required to be `Sync`, Runtime mutates them between steps, and
-the persistence worker is asynchronous; Observation therefore encodes while it
-holds a valid synchronous borrow. Observation owns selection and deterministic
-scientific-record encoding. Persistence owns queueing, framing, chunk files,
-checksums, and durable lifecycle. A backend replacement consumes this same
-handoff unless it deliberately coordinates a new canonical encoding contract
-with Observation.
+Scientific payloads need not be `Sync`: encoding retains a synchronous borrow,
+then releases it before queue admission may block. Observation owns stream
+selection and canonical JSON. Persistence owns byte limits, the bounded memory
+fast path, optional private spill, framing, queueing, and durable lifecycle.
 
 ## Example
 
@@ -202,7 +201,7 @@ observation replacement:
 - accepted-iteration storage, due-stream algorithms, and final-observation
   deduplication behind `ObservationSession`;
 - concrete storage behind `BoundObservationPlan`, `BoundObservationStream`,
-  `StateObservation`, and `EncodedObservation`;
+  the staging transaction;
 - `IterationSampling`, its `NonZeroU64` representation, and divisibility
   implementation;
 - the internal field-selection enum and descriptor constructors;
@@ -210,7 +209,7 @@ observation replacement:
   structs;
 - allocation choices such as `Box<str>`, boxed slices, and temporary vectors;
   and
-- the persistence adapter after the documented `EncodedObservation` handoff.
+- the persistence adapter behind the documented private sink handoff.
 
 There is no public session constructor, sampling type, time-axis metadata
 type, encoder implementation, directory field, persistence configuration, queue,

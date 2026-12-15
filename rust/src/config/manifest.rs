@@ -593,13 +593,6 @@ pub(crate) fn parse(
                     }
                     let threads = task.resources.map(|resources| resources.threads.get());
                     match manifest.compute_mode() {
-                        ComputeMode::Auto if threads.is_some() => {
-                            return Err(ConfigError::invalid(
-                                path,
-                                format!("{pointer}/resources"),
-                                "automatic compute allocation does not accept a fixed task thread count",
-                            ));
-                        }
                         ComputeMode::Isolated if threads.is_none() => {
                             return Err(ConfigError::invalid(
                                 path,
@@ -613,7 +606,14 @@ pub(crate) fn parse(
                             threads.expect("checked isolated allocation"),
                             manifest.threads(),
                         )?,
-                        ComputeMode::Auto => {}
+                        ComputeMode::Auto => {
+                            // Study knows the registered compute owner. Fixed
+                            // requests are valid for native backend admission;
+                            // Workflow-pool tasks are rejected at that boundary.
+                            if let Some(threads) = threads {
+                                validate_task_threads(path, &pointer, threads, manifest.threads())?;
+                            }
+                        }
                     }
                     tasks.push(ParsedTask::ExecutionUnit {
                         execution_unit: execution_unit.into_boxed_str(),

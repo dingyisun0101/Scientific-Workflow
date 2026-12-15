@@ -62,15 +62,14 @@ use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 
 use super::operational_time::{duration_nanoseconds, utc_now_rfc3339};
-use crate::observation::{
-    BoundObservationPlan, BoundObservationStream, EncodedObservation, ObservationSession,
-};
+use crate::observation::{BoundObservationPlan, BoundObservationStream, ObservationSession};
 use crate::state::SystemState;
 
 mod error;
 mod json_payload_decoder;
 mod jsonl_format;
 mod queued_state_writer;
+mod staging;
 mod stored_state_series_reader;
 
 pub use error::PersistenceError;
@@ -78,8 +77,8 @@ pub use json_payload_decoder::{JsonPayloadDecoder, JsonPayloadDecoderRegistry};
 pub use stored_state_series_reader::StoredStateSeriesReader;
 
 use jsonl_format::{
-    EncodedStateRecord, RecordingMetadata, RecordingStatus, StateFieldMetadata,
-    StateStreamMetadata, TimeAxisMetadata as StoredTimeAxis,
+    RecordingMetadata, RecordingStatus, StateFieldMetadata, StateStreamMetadata,
+    TimeAxisMetadata as StoredTimeAxis,
 };
 use queued_state_writer::{StateStreamStorageConfig, StateWriterWorker};
 
@@ -247,6 +246,8 @@ impl StateStreamStorage {
 pub(crate) struct SystemStateWriter {
     manifest: Arc<RecordingManifest>,
     session: ObservationSession,
+    /// Existing queue capacity also bounds each record and the staging fast path.
+    record_limit: u64,
     writer: Option<StateWriterWorker>,
     session_started: Instant,
     /// Held after writers so normal field drop keeps the lease until every
@@ -275,16 +276,23 @@ impl SystemStateWriter {
             prepared.metadata_path,
             prepared.metadata,
         ));
-        Self::start_new_prepared(prepared.descriptor, prepared.streams, manifest, lease)
+        Self::start_new_prepared(
+            prepared.descriptor,
+            prepared.streams,
+            manifest,
+            lease,
+            storage.storage_queue_bytes().get(),
+        )
     }
 
     /// Offers the current live state to every configured sampling stream.
     ///
     /// The writer first reads only the state's iteration. Streams that are
     /// not due perform no field lookup, payload borrow, serialization,
-    /// allocation, or queue operation. Every due stream encodes its selected
-    /// fields before bounded queue admission, so backpressure retains only
-    /// owned bytes and never extends a scientific payload borrow.
+    /// allocation, or queue operation. Due records encode under their byte limit
+    /// into bounded private staging before any submission. Small batches stay in
+    /// memory; larger batches spill sequentially. Backpressure retains only owned
+    /// bytes and never extends a scientific payload borrow.
     ///
     /// # Errors
     ///
@@ -292,16 +300,7 @@ impl SystemStateWriter {
     /// queue-limit and ordering errors, or the writer's authoritative terminal
     /// failure.
     pub(crate) fn observe_state(&mut self, state: &SystemState) -> Result<(), PersistenceError> {
-        let observations = self
-            .session
-            .observe(state)
-            .map_err(|source| PersistenceError::Observation { source })?;
-        let writer = self
-            .writer
-            .as_ref()
-            .expect("an active recording owns its writer worker");
-        submit_observations(writer, observations)?;
-        Ok(())
+        self.record_state(state, false)
     }
 
     /// Drains every stream, seals all chunks, and atomically publishes complete
@@ -360,15 +359,25 @@ impl SystemStateWriter {
         &mut self,
         state: &SystemState,
     ) -> Result<(), PersistenceError> {
-        let observations = self
-            .session
-            .observe_final(state)
-            .map_err(|source| PersistenceError::Observation { source })?;
+        self.record_state(state, true)
+    }
+
+    /// Keeps serialization and size failures atomic across every due stream.
+    /// Staging owns at most one queue budget plus one bounded encoded record;
+    /// only after all serializers succeed may submission and markers advance.
+    fn record_state(
+        &mut self,
+        state: &SystemState,
+        terminal: bool,
+    ) -> Result<(), PersistenceError> {
+        let mut staged = staging::StagedObservations::new(&self.manifest.root, self.record_limit);
+        let batch = self.session.stage(state, terminal, &mut staged)?;
         let writer = self
             .writer
             .as_ref()
             .expect("an active recording owns its writer worker");
-        submit_observations(writer, observations)?;
+        staged.submit(writer)?;
+        self.session.commit(batch);
         Ok(())
     }
 
@@ -422,6 +431,7 @@ impl SystemStateWriter {
         streams: Vec<StateStreamStorageConfig>,
         manifest: Arc<RecordingManifest>,
         lease: RecordingLease,
+        record_limit: u64,
     ) -> Result<Self, PersistenceError> {
         let mut configs = Vec::with_capacity(streams.len());
         configs.extend(streams);
@@ -429,6 +439,7 @@ impl SystemStateWriter {
         Ok(Self {
             manifest,
             session: ObservationSession::new(descriptor),
+            record_limit,
             writer: Some(writer),
             session_started: Instant::now(),
             _lease: lease,
@@ -539,17 +550,6 @@ impl PreparedRecording {
             streams,
         })
     }
-}
-
-fn submit_observations(
-    writer: &StateWriterWorker,
-    observations: Vec<EncodedObservation>,
-) -> Result<(), PersistenceError> {
-    for observation in observations {
-        let (stream, time, bytes) = observation.into_parts();
-        writer.submit_record(stream, EncodedStateRecord::new(time, bytes))?;
-    }
-    Ok(())
 }
 
 /// Serialized authority over the sole mutable metadata document.

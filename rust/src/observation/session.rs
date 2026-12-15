@@ -1,8 +1,28 @@
 //! Private observation sampling and encoding session state.
 
-use super::encoding::EncodedObservation;
 use super::error::ObservationError;
 use super::plan::BoundObservationPlan;
+use crate::state::StateTime;
+use std::io::Write;
+
+/// Persistence supplies bounded staging; Observation supplies canonical encoding.
+/// A sink must retain staged records privately until the entire batch succeeds.
+pub(crate) trait ObservationSink {
+    type Error;
+    fn observation_error(error: ObservationError) -> Self::Error;
+    fn stage(
+        &mut self,
+        stream: &str,
+        time: StateTime,
+        encode: impl FnOnce(&mut dyn Write) -> Result<(), ObservationError>,
+    ) -> Result<(), Self::Error>;
+}
+
+/// Marker changes published only after the owner accepts a complete encoded batch.
+pub(crate) struct ObservationBatch {
+    iteration: u64,
+    selected: Vec<usize>,
+}
 
 /// Applies one bound observation plan across an ordered state sequence.
 pub(crate) struct ObservationSession {
@@ -19,35 +39,41 @@ impl ObservationSession {
         }
     }
 
+    #[cfg(test)]
     pub(crate) fn observe(
         &mut self,
         state: &crate::state::SystemState,
-    ) -> Result<Vec<EncodedObservation>, ObservationError> {
-        self.encode_selected(state, false)
+    ) -> Result<Vec<super::encoding::EncodedObservation>, ObservationError> {
+        self.collect_for_test(state, false)
     }
 
+    #[cfg(test)]
     pub(crate) fn observe_final(
         &mut self,
         state: &crate::state::SystemState,
-    ) -> Result<Vec<EncodedObservation>, ObservationError> {
-        self.encode_selected(state, true)
+    ) -> Result<Vec<super::encoding::EncodedObservation>, ObservationError> {
+        self.collect_for_test(state, true)
     }
 
-    fn encode_selected(
-        &mut self,
+    /// Encodes due streams without advancing markers or owning encoded payloads.
+    pub(crate) fn stage<S: ObservationSink>(
+        &self,
         state: &crate::state::SystemState,
         terminal: bool,
-    ) -> Result<Vec<EncodedObservation>, ObservationError> {
+        sink: &mut S,
+    ) -> Result<ObservationBatch, S::Error> {
         let iteration = state.time().iteration();
         for (stream, previous) in self.descriptor.streams().iter().zip(&self.last_iterations) {
             if let Some(previous) = previous
                 && iteration < *previous
             {
-                return Err(ObservationError::NonIncreasingObservation {
-                    stream: stream.name().to_owned(),
-                    previous: *previous,
-                    next: iteration,
-                });
+                return Err(S::observation_error(
+                    ObservationError::NonIncreasingObservation {
+                        stream: stream.name().to_owned(),
+                        previous: *previous,
+                        next: iteration,
+                    },
+                ));
             }
         }
 
@@ -56,7 +82,9 @@ impl ObservationSession {
             .schema()
             .shares_schema_instance(state.schema())
         {
-            return Err(ObservationError::SchemaMismatch { iteration });
+            return Err(S::observation_error(ObservationError::SchemaMismatch {
+                iteration,
+            }));
         }
         let selected = self
             .descriptor
@@ -70,14 +98,59 @@ impl ObservationSession {
                         || (stream.every_iterations().is_none()
                             && self.last_iterations[*index].is_none()))
             })
+            .map(|(index, _)| index)
             .collect::<Vec<_>>();
-        let encoded = selected
-            .iter()
-            .map(|(_, stream)| super::encoding::encode(state, stream))
-            .collect::<Result<Vec<_>, _>>()?;
-        for (index, _) in selected {
-            self.last_iterations[index] = Some(iteration);
+        for &index in &selected {
+            let stream = &self.descriptor.streams()[index];
+            sink.stage(stream.name(), state.time(), |output| {
+                super::encoding::encode_to(state, stream, output)
+            })?;
         }
-        Ok(encoded)
+        Ok(ObservationBatch {
+            iteration,
+            selected,
+        })
+    }
+
+    /// Commits a successfully accepted batch; failed staging leaves every marker intact.
+    pub(crate) fn commit(&mut self, batch: ObservationBatch) {
+        for index in batch.selected {
+            self.last_iterations[index] = Some(batch.iteration);
+        }
+    }
+
+    /// Small fixtures collect bytes only in tests; production staging belongs to Persistence.
+    #[cfg(test)]
+    fn collect_for_test(
+        &mut self,
+        state: &crate::state::SystemState,
+        terminal: bool,
+    ) -> Result<Vec<super::encoding::EncodedObservation>, ObservationError> {
+        struct Collect(Vec<super::encoding::EncodedObservation>);
+        impl ObservationSink for Collect {
+            type Error = ObservationError;
+            fn observation_error(error: ObservationError) -> Self::Error {
+                error
+            }
+            fn stage(
+                &mut self,
+                stream: &str,
+                time: StateTime,
+                encode: impl FnOnce(&mut dyn Write) -> Result<(), ObservationError>,
+            ) -> Result<(), Self::Error> {
+                let mut bytes = Vec::new();
+                encode(&mut bytes)?;
+                self.0.push(super::encoding::EncodedObservation::new(
+                    stream.to_owned(),
+                    time,
+                    bytes,
+                ));
+                Ok(())
+            }
+        }
+        let mut sink = Collect(Vec::new());
+        let batch = self.stage(state, terminal, &mut sink)?;
+        self.commit(batch);
+        Ok(sink.0)
     }
 }

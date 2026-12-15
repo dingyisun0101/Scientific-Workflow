@@ -80,7 +80,7 @@ impl InitializationContext {
 
     /// Borrows CPU admission for a backend that owns numerical parallelism.
     ///
-    /// Only `ComputeRequirement::BackendManaged` supplies a token. Clone it into
+    /// `BackendManaged` and `BackendManagedNativeCpu` supply a token. Clone it into
     /// the backend resource owner before creating resident values.
     pub const fn cpu_allocation(&self) -> Option<&CpuAllocation> {
         self.cpu_allocation.as_ref()
@@ -477,13 +477,14 @@ pub trait ExecutionUnit: Send + Sized + 'static {
     /// preserves this unit's scientific result.
     ///
     /// Automatic allocation of `WorkflowPool` units requires explicit `true`;
-    /// backend-managed `BackendManaged` units do not participate in rebalancing.
+    /// Backend-managed units do not participate in rebalancing.
     const THREAD_COUNT_INVARIANT: bool = false;
 
     /// Declares compute ownership before initialization or task admission.
     ///
-    /// Backend-managed units select `BackendManaged`; Workflow then bypasses its
-    /// Rayon pool and retains exclusive CPU admission through backend tokens.
+    /// Backend-managed units select `BackendManaged` for whole-set JIT/device
+    /// execution or `BackendManagedNativeCpu` for fixed-capacity native CPU work.
+    /// Workflow bypasses its Rayon pool and retains admission through backend tokens.
     /// `THREAD_COUNT_INVARIANT` applies only to `WorkflowPool` units.
     const COMPUTE: ComputeRequirement = ComputeRequirement::WorkflowPool;
 

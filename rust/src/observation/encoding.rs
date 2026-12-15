@@ -1,30 +1,44 @@
 //! Canonical borrowed state encoding and backend handoff.
 
 use std::cell::Cell;
+#[cfg(test)]
 use std::fmt;
+use std::io::Write;
 
 use serde::ser::SerializeSeq;
 use serde::{Serialize, Serializer};
 
-use crate::state::{StateObservationAccess, StateTime, SystemState};
+#[cfg(test)]
+use crate::state::StateTime;
+use crate::state::{StateObservationAccess, SystemState};
 
 use super::error::ObservationError;
 use super::stream::BoundObservationStream;
 
 /// An owned encoded scientific observation ready for a persistence backend.
+#[cfg(test)]
 pub(crate) struct EncodedObservation {
     stream: String,
     time: StateTime,
     bytes: Vec<u8>,
 }
 
+#[cfg(test)]
 impl EncodedObservation {
+    pub(super) fn new(stream: String, time: StateTime, bytes: Vec<u8>) -> Self {
+        Self {
+            stream,
+            time,
+            bytes,
+        }
+    }
     /// Consumes the observation into its queue-ready owned components.
     pub(crate) fn into_parts(self) -> (String, StateTime, Vec<u8>) {
         (self.stream, self.time, self.bytes)
     }
 }
 
+#[cfg(test)]
 impl fmt::Debug for EncodedObservation {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         formatter
@@ -36,10 +50,13 @@ impl fmt::Debug for EncodedObservation {
     }
 }
 
-pub(super) fn encode(
+/// Writes canonical JSON to the persistence owner's bounded staging sink.
+/// No encoded payload allocation or storage policy belongs to Observation.
+pub(super) fn encode_to(
     state: &SystemState,
     stream: &BoundObservationStream,
-) -> Result<EncodedObservation, ObservationError> {
+    output: &mut dyn Write,
+) -> Result<(), ObservationError> {
     let time = state.time();
     let payloads = stream
         .fields()
@@ -66,7 +83,7 @@ pub(super) fn encode(
             active_field: &active_field,
         },
     };
-    let bytes = serde_json::to_vec(&document).map_err(|source| {
+    serde_json::to_writer(output, &document).map_err(|source| {
         let field = active_field
             .get()
             .and_then(|index| stream.fields().get(index))
@@ -77,11 +94,6 @@ pub(super) fn encode(
             field,
             source,
         }
-    })?;
-    Ok(EncodedObservation {
-        stream: stream.name().to_owned(),
-        time,
-        bytes,
     })
 }
 

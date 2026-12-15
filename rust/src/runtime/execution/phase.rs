@@ -459,6 +459,16 @@ fn task_resource_requirement(
     match task.kind() {
         TaskKind::ExecutionUnit
             if task.compute_requirement()
+                == Some(crate::task::ComputeRequirement::BackendManagedNativeCpu) =>
+        {
+            TaskResourceRequirement::BackendManagedNativeCpu {
+                threads: task
+                    .execution_unit_threads()
+                    .expect("native backend task retains its fixed allocation"),
+            }
+        }
+        TaskKind::ExecutionUnit
+            if task.compute_requirement()
                 == Some(crate::task::ComputeRequirement::BackendManaged) =>
         {
             TaskResourceRequirement::BackendManaged

@@ -1,0 +1,258 @@
+{
+  "base_commit": "d4a937be0e3dd3847df77742639ec9bcb61cc99f",
+  "baseline_producers_executed": false,
+  "checked_at": "2026-12-15T06:10:16.825270+00:00",
+  "compiler": "rustc 1.100.1 (20ddd0171 2026-11-25)",
+  "limited_jobs": [
+    {
+      "allowed_cpus": [
+        0,
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8
+      ],
+      "command": [
+        "cargo",
+        "test",
+        "--locked",
+        "-p",
+        "scientific-workflow",
+        "--doc"
+      ],
+      "cpu_equivalents": 9,
+      "exit_code": 0,
+      "memory_limit_bytes": 8589934592,
+      "physical_memory_bytes": 32881111040,
+      "policy": "one active task job; verified physical CPU/RAM ceiling; record actual mixed placement",
+      "resource_fraction": 0.3,
+      "usage": {
+        "cpu.stat": "usage_usec 5208078\nuser_usec 4762154\nsystem_usec 445924\nnice_usec 0\ncore_sched.force_idle_usec 0\nnr_periods 53\nnr_throttled 0\nthrottled_usec 0\nnr_bursts 0\nburst_usec 0",
+        "memory.events": "low 0\nhigh 0\nmax 0\noom 0\noom_kill 0\noom_group_kill 0\nsock_throttled 0",
+        "memory.peak": "553496576"
+      },
+      "verified": {
+        "cgroup": "/sys/fs/cgroup/user.slice/user-1000.slice/user@1000.service/app.slice/staged-verification-20261215T055443058359Z.scope",
+        "cpu.max": [
+          900000,
+          100000
+        ],
+        "memory.max": 8589934592
+      },
+      "visible_cpu_count": 32
+    },
+    {
+      "allowed_cpus": [
+        0,
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8
+      ],
+      "command": [
+        "bash",
+        "-c",
+        "for filter in staging::tests task_workflow_tests; do cargo test --locked -p scientific-workflow --lib \"$filter\" -- --nocapture || exit; done"
+      ],
+      "cpu_equivalents": 9,
+      "exit_code": 0,
+      "memory_limit_bytes": 8589934592,
+      "physical_memory_bytes": 32881111040,
+      "policy": "one active task job; verified physical CPU/RAM ceiling; record actual mixed placement",
+      "resource_fraction": 0.3,
+      "usage": {
+        "cpu.stat": "usage_usec 5811938\nuser_usec 5431484\nsystem_usec 380454\nnice_usec 0\ncore_sched.force_idle_usec 0\nnr_periods 57\nnr_throttled 0\nthrottled_usec 0\nnr_bursts 0\nburst_usec 0",
+        "memory.events": "low 0\nhigh 0\nmax 0\noom 0\noom_kill 0\noom_group_kill 0\nsock_throttled 0",
+        "memory.peak": "654753792"
+      },
+      "verified": {
+        "cgroup": "/sys/fs/cgroup/user.slice/user-1000.slice/user@1000.service/app.slice/staged-verification-20261215T055524276455Z.scope",
+        "cpu.max": [
+          900000,
+          100000
+        ],
+        "memory.max": 8589934592
+      },
+      "visible_cpu_count": 32
+    },
+    {
+      "allowed_cpus": [
+        0,
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8
+      ],
+      "command": [
+        "bash",
+        "-c",
+        "for filter in observation_workflow_tests persistence_resilience_tests persistence_workflow_tests execution_manages_an_ensemble progress_tests rejects_before_growing mixed_admission backend_cpu backend_failure; do cargo test --locked -p scientific-workflow --lib \"$filter\" -- --nocapture || exit; done"
+      ],
+      "cpu_equivalents": 9,
+      "exit_code": 0,
+      "memory_limit_bytes": 8589934592,
+      "physical_memory_bytes": 32881111040,
+      "policy": "one active task job; verified physical CPU/RAM ceiling; record actual mixed placement",
+      "resource_fraction": 0.3,
+      "usage": {
+        "cpu.stat": "usage_usec 591687\nuser_usec 375069\nsystem_usec 216617\nnice_usec 0\ncore_sched.force_idle_usec 0\nnr_periods 6\nnr_throttled 0\nthrottled_usec 0\nnr_bursts 0\nburst_usec 0",
+        "memory.events": "low 0\nhigh 0\nmax 0\noom 0\noom_kill 0\noom_group_kill 0\nsock_throttled 0",
+        "memory.peak": "54226944"
+      },
+      "verified": {
+        "cgroup": "/sys/fs/cgroup/user.slice/user-1000.slice/user@1000.service/app.slice/staged-verification-20261215T055400047597Z.scope",
+        "cpu.max": [
+          900000,
+          100000
+        ],
+        "memory.max": 8589934592
+      },
+      "visible_cpu_count": 32
+    },
+    {
+      "allowed_cpus": [
+        0,
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8
+      ],
+      "command": [
+        "cargo",
+        "test",
+        "--locked",
+        "-p",
+        "scientific-workflow",
+        "--lib",
+        "native_backend",
+        "--",
+        "--nocapture"
+      ],
+      "cpu_equivalents": 9,
+      "exit_code": 0,
+      "memory_limit_bytes": 8589934592,
+      "physical_memory_bytes": 32881111040,
+      "policy": "one active task job; verified physical CPU/RAM ceiling; record actual mixed placement",
+      "resource_fraction": 0.3,
+      "usage": {
+        "cpu.stat": "usage_usec 6033481\nuser_usec 5534456\nsystem_usec 499024\nnice_usec 0\ncore_sched.force_idle_usec 0\nnr_periods 67\nnr_throttled 0\nthrottled_usec 0\nnr_bursts 0\nburst_usec 0",
+        "memory.events": "low 0\nhigh 0\nmax 0\noom 0\noom_kill 0\noom_group_kill 0\nsock_throttled 0",
+        "memory.peak": "824324096"
+      },
+      "verified": {
+        "cgroup": "/sys/fs/cgroup/user.slice/user-1000.slice/user@1000.service/app.slice/staged-verification-20261215T055314452371Z.scope",
+        "cpu.max": [
+          900000,
+          100000
+        ],
+        "memory.max": 8589934592
+      },
+      "visible_cpu_count": 32
+    },
+    {
+      "allowed_cpus": [
+        0,
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+        8
+      ],
+      "command": [
+        "cargo",
+        "test",
+        "--locked",
+        "-p",
+        "scientific-workflow",
+        "--lib",
+        "multi_stream_spill_failure",
+        "--",
+        "--nocapture"
+      ],
+      "cpu_equivalents": 9,
+      "exit_code": 0,
+      "memory_limit_bytes": 8589934592,
+      "physical_memory_bytes": 32881111040,
+      "policy": "one active task job; verified physical CPU/RAM ceiling; record actual mixed placement",
+      "resource_fraction": 0.3,
+      "usage": {
+        "cpu.stat": "usage_usec 90450\nuser_usec 62310\nsystem_usec 28140\nnice_usec 0\ncore_sched.force_idle_usec 0\nnr_periods 1\nnr_throttled 0\nthrottled_usec 0\nnr_bursts 0\nburst_usec 0",
+        "memory.events": "low 0\nhigh 0\nmax 0\noom 0\noom_kill 0\noom_group_kill 0\nsock_throttled 0",
+        "memory.peak": "51986432"
+      },
+      "verified": {
+        "cgroup": "/sys/fs/cgroup/user.slice/user-1000.slice/user@1000.service/app.slice/staged-verification-20261215T055352495215Z.scope",
+        "cpu.max": [
+          900000,
+          100000
+        ],
+        "memory.max": 8589934592
+      },
+      "visible_cpu_count": 32
+    }
+  ],
+  "new_performance_measurements": false,
+  "publication_performed": false,
+  "repository": "Scientific-Workflow",
+  "review_findings_addressed_in_this_owner": [
+    1,
+    4,
+    7,
+    11
+  ],
+  "scientific_formulas_changed": false,
+  "source_sha256": {
+    "AGENTS.md": "c54c21dab6582f384b91b501726b5ee6ddc85084fc81987947228e5e43d29672",
+    "README.md": "647a5d9985b22b454253e3e2061b57cb086ee4b115f974dec4a5404e417cb43c",
+    "docs/AGENTS.md": "79b73c22303ecd9b543c7c70fac1e9f7d14ffd4b5869cb31cec2e520966cc286",
+    "docs/README.md": "1b5caa8679ad3529e4e59e8757902300f315a92137b8f273713b3a20d266c56a",
+    "docs/backend-execution.md": "203d186efea4005e80ba7076ed65997da42e5bfe1180e06ef556ab8ba0813a1a",
+    "docs/guide/3-first-study.md": "2718c3099259b03d833bc01351085463576750a6d65548e267685b9188fd9af7",
+    "docs/guide/5-scientific-models.md": "e27f31bd20bb4e19fe96766a6ed99df6ffa41abf3f5f890fee480b796ab503b9",
+    "rust/src/config/manifest.rs": "96a1362bd7cda07cc3019e2e6f50d0cf54e15b328723f5397d56370c9807cd25",
+    "rust/src/observation.rs": "101f5ff4fdbef82c26e3cdf5c0ea9b55b851e46289a2175a5631a6fdbdd29389",
+    "rust/src/observation/api.md": "7b4a9cc764e3f3a43038ef74bf8e844596c7fb6ff951769c9a8312178029fbb9",
+    "rust/src/observation/encoding.rs": "42f30e4b890dc0a0d8bac5ea1db352b22da9e27986a1380e4130efe14f0c671c",
+    "rust/src/observation/session.rs": "e421015206b0b3817e74c45d4adfae97375c0f83895134f6ae7b90c2afe0b344",
+    "rust/src/persistence/api.md": "0068e0ec124b80b1a7451d2cf14f4136185fcfba4cb4d9c28f5a71fa804370e7",
+    "rust/src/persistence/local.rs": "354a7466d42ab15bbbe2ef686c2493f56aaf9c0f5c103288b4d2223108e4b207",
+    "rust/src/persistence/local/error.rs": "df160146af320a39603de071aa1e203ca8dae11de08cc1b19ab514942823e1df",
+    "rust/src/persistence/local/staging.rs": "a491c8459f2339d052cd48922a0d9df25df831f4d6f784ea5f1852fa0e993f01",
+    "rust/src/persistence/tests/persistence_resilience.rs": "399f165514b70452bf5a102f187a6fd5daf7c1d429961c0406c10f3b426cf77d",
+    "rust/src/runtime/execution/phase.rs": "5107cc9e5b62abd0dc3824452f47729f85363a35013d7cca1c166d0261385330",
+    "rust/src/runtime/execution/task.rs": "b8c44e6eb57a121a8df4ef971c2c8cd3d93071caff331a0c1a4a7b44a6917dbf",
+    "rust/src/runtime/resources.rs": "6081219f034514a015fa7ed07cee344e5c9502e7c2c4759ca2d5058ce6c903e2",
+    "rust/src/study/compilation.rs": "dc93f157907d0e109dc49fb0e4aa748b1f2a950be6272696111d02dc5400cee2",
+    "rust/src/study/error.rs": "6d9fac6662021ebe50f7e3ff29b287ca18a77f0c3ce5bd8fa8a618f6d363a02e",
+    "rust/src/study/tests/study_workflow.rs": "b7ab2bbf6b3a850b88e978d95968cc6f93c5882d377bd014978e0fbfa2522a46",
+    "rust/src/task/api.md": "b643ea15069dd5dff23229f8f0d96ae169fcf47ebe84b02a312025293fcf57ba",
+    "rust/src/task/execution.rs": "0d6c51700d32fe3c379e349e92d6f6a2e540440a345fbe43cd43e77bae13a132",
+    "rust/src/task/resources/allocation.rs": "5ebfc9aab5c532150785b4f6e984cbaff0675496ce6599c4519e010850d73ddd",
+    "rust/src/task/tests/task_workflow.rs": "5e14f061b5244f8e8d2e0e54907e76e383d56797e9bdf5cf1fab290e8de15911",
+    "rust/src/task/unit.rs": "d3694e8514bd8be183e78dc66a05193212f64297f8025cb16fa87fa0527e429a"
+  },
+  "status": "Focused implementation and unit qualification passed; cross-stack integration remains a separate pending gate.",
+  "test_counts": {
+    "doctests": 3,
+    "focused_unit_tests": 31
+  }
+}

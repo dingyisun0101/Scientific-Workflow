@@ -92,6 +92,34 @@ pub enum StudyError {
         requested: usize,
     },
 
+    /// A native backend requested more fixed CPU capacity than can be admitted.
+    #[error(
+        "native CPU execution unit `{execution_unit}` in phase `{phase}` requests {requested} slots; study budget is {budget} and visible capacity is {visible}"
+    )]
+    NativeCpuBudget {
+        /// Owning phase.
+        phase: String,
+        /// Registered unit key.
+        execution_unit: String,
+        /// Fixed task-local request, including its caller.
+        requested: usize,
+        /// Configured study budget.
+        budget: usize,
+        /// Process-visible CPU capacity.
+        visible: usize,
+    },
+
+    /// Workflow-managed automatic pools cannot retain a fixed task request.
+    #[error(
+        "execution unit `{execution_unit}` in phase `{phase}` uses automatic Workflow pool allocation, which does not accept a fixed task thread count"
+    )]
+    AutoComputeFixedThreads {
+        /// Owning phase.
+        phase: String,
+        /// Registered unit key.
+        execution_unit: String,
+    },
+
     /// A task omitted its state and its execution unit supplies no standard provider.
     #[error(
         "execution unit `{execution_unit}` in phase `{phase}` requires an explicit project state because it has no standard state-schema provider"

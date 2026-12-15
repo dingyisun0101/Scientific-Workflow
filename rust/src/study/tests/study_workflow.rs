@@ -23,6 +23,33 @@ struct CounterUnit {
     steps: u64,
 }
 
+struct NativeCounterUnit(CounterUnit);
+
+#[scientific_workflow::execution_unit("native-counter")]
+impl ExecutionUnit for NativeCounterUnit {
+    type Constants = CounterConstants;
+    const COMPUTE: ComputeRequirement = ComputeRequirement::BackendManagedNativeCpu;
+    fn standard_state_schema() -> Option<StateSchemaProvider> {
+        CounterUnit::standard_state_schema()
+    }
+    fn initialize(
+        constants: Self::Constants,
+        schema: &SystemStateSchema,
+        context: &InitializationContext,
+    ) -> UnitResult<Self> {
+        Ok(Self(CounterUnit::initialize(constants, schema, context)?))
+    }
+    fn member_count(&self) -> usize {
+        self.0.member_count()
+    }
+    fn member(&self, index: usize) -> Option<MemberView<'_>> {
+        self.0.member(index)
+    }
+    fn step(&mut self) -> UnitResult {
+        self.0.step()
+    }
+}
+
 #[derive(Deserialize)]
 struct EnergyConstants {
     initial: f64,
@@ -479,6 +506,47 @@ fn automatic_compute_rejects_units_without_the_thread_count_invariant_contract()
         StudyPlan::load(project.path()),
         Err(StudyError::AutoComputeRequiresInvariantUnit { phase, execution_unit })
             if phase == "simulate" && execution_unit == "conflicting-provider"
+    ));
+    assert!(!project.path().join("output").exists());
+}
+
+#[test]
+fn native_backend_preflight_fixes_auto_capacity_and_rejects_overadmission() {
+    let manifest = |budget: usize, requested: Option<usize>, unit: &str| {
+        let mut task = serde_json::json!({"execution_unit":unit});
+        if let Some(threads) = requested {
+            task["resources"] = serde_json::json!({"threads":threads});
+        }
+        serde_json::json!({"workflow_schema":2,"threads":budget,"compute":{"mode":"auto"},"phases":{"simulate":{"tasks":[task]}}}).to_string()
+    };
+    for request in [None, Some(1)] {
+        let project = Project::new_raw(
+            &manifest(1, request, "native-counter"),
+            r#"{"native-counter":{"initial":0,"steps":0}}"#,
+        );
+        let study = StudyPlan::load(project.path()).unwrap();
+        assert_eq!(
+            study.phases()[0].tasks()[0].execution_unit_threads(),
+            Some(1)
+        );
+    }
+    let project = Project::new_raw(
+        &manifest(1, Some(1), "counter"),
+        r#"{"counter":{"initial":0,"steps":0}}"#,
+    );
+    assert!(matches!(
+        StudyPlan::load(project.path()),
+        Err(StudyError::AutoComputeFixedThreads { .. })
+    ));
+
+    let visible = std::thread::available_parallelism().unwrap().get();
+    let project = Project::new_raw(
+        &manifest(visible + 1, Some(1), "native-counter"),
+        r#"{"native-counter":{"initial":0,"steps":0}}"#,
+    );
+    assert!(matches!(
+        StudyPlan::load(project.path()),
+        Err(StudyError::NativeCpuBudget { .. })
     ));
     assert!(!project.path().join("output").exists());
 }

@@ -42,6 +42,7 @@ struct RecordingHost {
     cancel_after_step: bool,
     events: Vec<(usize, Event)>,
     identities: Vec<Box<str>>,
+    completed_batches: usize,
 }
 
 #[derive(Default)]
@@ -99,6 +100,9 @@ impl TaskExecutionHost for ProgramInvocationHost {
 }
 
 impl TaskExecutionHost for RecordingHost {
+    fn finish_member_batch(&mut self) {
+        self.completed_batches += 1;
+    }
     fn cancellation_requested(&self) -> bool {
         self.cancelled.get()
     }
@@ -653,6 +657,10 @@ fn execution_manages_an_ensemble_as_one_unit_with_independent_member_lifecycles(
     definition::<PairedUnit>(serde_json::Value::Null)
         .execute(&mut host)
         .unwrap();
+
+    // One initial batch and two complete unit steps, independent of how many
+    // members advance or finish within each batch.
+    assert_eq!(host.completed_batches, 3);
 
     assert_eq!(
         host.identities.iter().map(Box::as_ref).collect::<Vec<_>>(),

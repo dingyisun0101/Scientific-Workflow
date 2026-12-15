@@ -41,6 +41,10 @@ pub(super) enum TaskResourceRequirement {
     AutoInProcess,
     /// Whole-budget numerical execution owned by the unit's backend.
     BackendManaged,
+    /// Fixed-capacity CPU-only native execution, without a Workflow pool.
+    BackendManagedNativeCpu {
+        threads: usize,
+    },
     IsolatedInProcess {
         threads: usize,
     },
@@ -81,12 +85,19 @@ impl ResourceCoordinator {
         &self,
         requirement: TaskResourceRequirement,
     ) -> Option<TaskResourceLease> {
+        if matches!(requirement, TaskResourceRequirement::BackendManagedNativeCpu { threads } if threads == 0 || threads > self.total_threads)
+        {
+            return None;
+        }
         let admission_requirement = match requirement {
             TaskResourceRequirement::AutoInProcess => admission::ResourceRequirement::AutoInProcess,
             TaskResourceRequirement::BackendManaged => {
                 admission::ResourceRequirement::IsolatedInProcess {
                     threads: self.total_threads,
                 }
+            }
+            TaskResourceRequirement::BackendManagedNativeCpu { threads } => {
+                admission::ResourceRequirement::IsolatedInProcess { threads }
             }
             TaskResourceRequirement::IsolatedInProcess { threads } => {
                 admission::ResourceRequirement::IsolatedInProcess { threads }
@@ -178,6 +189,9 @@ impl TaskResourceLease {
                         TaskResourceRequirement::BackendManaged => {
                             Some(self.coordinator.total_threads)
                         }
+                        TaskResourceRequirement::BackendManagedNativeCpu { threads } => {
+                            Some(threads)
+                        }
                         _ => None,
                     },
                 },
@@ -185,7 +199,9 @@ impl TaskResourceLease {
         let fixed_threads = match self.requirement {
             TaskResourceRequirement::AutoInProcess => None,
             TaskResourceRequirement::IsolatedInProcess { threads } => Some(threads),
-            TaskResourceRequirement::External { .. } | TaskResourceRequirement::BackendManaged => {
+            TaskResourceRequirement::External { .. }
+            | TaskResourceRequirement::BackendManaged
+            | TaskResourceRequirement::BackendManagedNativeCpu { .. } => {
                 return Ok(());
             }
         };
@@ -210,12 +226,17 @@ impl TaskResourceLease {
                 self.coordinator.total_threads
             }
             TaskResourceRequirement::IsolatedInProcess { threads }
-            | TaskResourceRequirement::External { threads } => threads,
+            | TaskResourceRequirement::External { threads }
+            | TaskResourceRequirement::BackendManagedNativeCpu { threads } => threads,
         }
     }
 
     pub(super) fn run(&self, operation: &mut (dyn FnMut() -> TaskResult + Send)) -> TaskResult {
-        if self.requirement == TaskResourceRequirement::BackendManaged {
+        if matches!(
+            self.requirement,
+            TaskResourceRequirement::BackendManaged
+                | TaskResourceRequirement::BackendManagedNativeCpu { .. }
+        ) {
             return operation();
         }
         self.compute
@@ -226,9 +247,12 @@ impl TaskResourceLease {
 
     /// Retains real admission for resident objects that outlive the task host.
     pub(super) fn cpu_allocation(&self) -> Option<crate::task::CpuAllocation> {
-        (self.requirement == TaskResourceRequirement::BackendManaged).then(|| {
-            crate::task::CpuAllocation::new(self.coordinator.total_threads, self._admission.clone())
-        })
+        matches!(
+            self.requirement,
+            TaskResourceRequirement::BackendManaged
+                | TaskResourceRequirement::BackendManagedNativeCpu { .. }
+        )
+        .then(|| crate::task::CpuAllocation::new(self.threads(), self._admission.clone()))
     }
 
     /// Coupled admission protects the entire visible accelerator envelope initially.
@@ -247,6 +271,11 @@ impl TaskResourceLease {
     }
 
     pub(super) fn compute_provenance(&self) -> Option<Value> {
+        if let TaskResourceRequirement::BackendManagedNativeCpu { threads } = self.requirement {
+            return Some(
+                serde_json::json!({"ownership":"backend", "resource":"backend_managed_native_cpu", "capacity":threads, "execution":{"mode":"cpu"}, "gpu_scope":null}),
+            );
+        }
         if self.requirement == TaskResourceRequirement::BackendManaged {
             Some(
                 serde_json::json!({"ownership": "backend", "resource": "backend_managed", "capacity": self.coordinator.total_threads, "execution": self.coordinator.backend_options, "gpu_scope": self.gpu_allocation().map(|_| "process_visible")}),
@@ -282,6 +311,67 @@ impl Drop for AdmittedTask {
 mod tests {
     use super::*;
     use crate::runtime::{PresentationFailure, RuntimeEvent, RuntimeObserver};
+
+    #[test]
+    fn native_backend_grants_share_fixed_capacity_and_retain_admission() {
+        let coordinator = ResourceCoordinator::new(4, ComputeMode::Auto).with_backend_options(
+            crate::task::BackendOptions::Mixed {
+                gpu_device: None,
+                gpu_memory_limit_bytes: None,
+                require_gpu: true,
+            },
+        );
+        assert!(
+            coordinator
+                .try_acquire(TaskResourceRequirement::BackendManagedNativeCpu { threads: 0 })
+                .is_none()
+        );
+        assert!(
+            coordinator
+                .try_acquire(TaskResourceRequirement::BackendManagedNativeCpu { threads: 5 })
+                .is_none()
+        );
+        let mut first = coordinator
+            .try_acquire(TaskResourceRequirement::BackendManagedNativeCpu { threads: 2 })
+            .unwrap();
+        let mut second = coordinator
+            .try_acquire(TaskResourceRequirement::BackendManagedNativeCpu { threads: 2 })
+            .unwrap();
+        first.activate(0, 0, "first native").unwrap();
+        second.activate(1, 0, "second native").unwrap();
+        assert!(coordinator.compute.allocations().is_empty());
+        assert!(first.gpu_allocation().is_none());
+        let caller = std::thread::current().id();
+        first
+            .run(&mut || {
+                assert_eq!(std::thread::current().id(), caller);
+                Ok(())
+            })
+            .unwrap();
+        let token = first.cpu_allocation().unwrap();
+        assert_eq!(token.capacity(), 2);
+        assert_eq!(first.compute_provenance().unwrap()["capacity"], 2);
+        assert_eq!(
+            first.compute_provenance().unwrap()["execution"]["mode"],
+            "cpu"
+        );
+        drop(first);
+        assert_eq!(coordinator.working.lock().unwrap().len(), 2);
+        assert!(
+            coordinator
+                .try_acquire(TaskResourceRequirement::BackendManagedNativeCpu { threads: 1 })
+                .is_none()
+        );
+        drop(token);
+        assert_eq!(coordinator.working.lock().unwrap().len(), 1);
+        assert!(
+            coordinator
+                .try_acquire(TaskResourceRequirement::BackendManagedNativeCpu { threads: 2 })
+                .is_some()
+        );
+        drop(second);
+        assert!(coordinator.working.lock().unwrap().is_empty());
+    }
 
     #[test]
     fn mixed_admission_survives_until_the_final_gpu_owner() {

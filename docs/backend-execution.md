@@ -1,9 +1,33 @@
 # Backend-managed CPU and mixed execution
 
+This development branch additionally supports `BackendManagedNativeCpu`; the
+published 0.18.1 version number alone does not establish this capability.
+
 Backend-managed numerical models declare `ComputeRequirement::BackendManaged`.
 This replaces the test branch's CPU-specific `ExclusiveCpu` name; the CPU policy
 and whole-visible-capacity requirement remain intact. Normal `WorkflowPool` units
 retain their task-private Rayon allocation and invariance contract.
+
+`BackendManagedNativeCpu` declares CPU-only native worker ownership under a
+fixed task-local grant. Workflow invokes calls directly and supplies
+`CpuAllocation(capacity)`, with no task-private Rayon pool or GPU token. The
+backend must enforce that capacity, including its caller, and retain a clone of
+the opaque token through prepared plans and resident allocations. Sharing a token
+never grants additional capacity. Every call must join its work before returning.
+
+In isolated policy, the task's required `resources.threads` is its fixed grant.
+In auto policy, an explicit task request is accepted or capacity defaults to one;
+native grants never resize between steps. Both the task request and a native
+study's total budget must fit process-visible capacity. Concurrency declarations
+may be larger: admission queues tasks until their fixed grants fit. Fixed native
+and isolated tasks share the existing study budget; automatic Workflow-pool tasks
+remain governed by their existing admission/rebalancing rules. Actual retained
+grants remain visible in allocation provenance until the final owner drops.
+
+This requirement supplies native CPU execution only, even when the global policy
+admits mixed execution for other tasks. A native adapter must reject JIT/device
+entry; use the existing whole-set `BackendManaged` requirement for that capability.
+Workflow imports no backend implementation types and creates no numerical pool.
 
 The operational setting belongs in runtime.json, alongside allocation policy:
 

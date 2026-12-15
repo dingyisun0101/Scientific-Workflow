@@ -84,6 +84,14 @@ checks when changing progress. Follow [0.18 migration](migration-0.18.md) and th
 [registry retirement plan](crate-retirement-plan.md); registry removal is a separate
 action, not a way to fix local lockfiles.
 
+CPU-only native backends that enforce task-local worker capacity declare
+`COMPUTE = ComputeRequirement::BackendManagedNativeCpu`. Clone the supplied CPU
+token into the backend owner, run within its fixed capacity, and synchronize each
+call. Auto policy uses explicit task threads or one CPU; isolated policy requires
+explicit task threads. Native studies must fit visible CPU capacity. No Workflow
+Rayon pool or GPU token accompanies this requirement. Avoid global Rayon calls
+from these units; nested parallel work must share the same admitted backend grant.
+
 Backend-managed CPU ExecutionUnits declare `COMPUTE = ComputeRequirement::BackendManaged`.
 The study and any isolated task budget must cover the whole process-visible CPU
 set. Clone `InitializationContext::cpu_allocation()` into the backend resource

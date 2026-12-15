@@ -15,10 +15,9 @@ mod stream;
 #[path = "observation/tests/observation_workflow.rs"]
 mod observation_workflow_tests;
 
-pub(crate) use encoding::EncodedObservation;
 pub use error::ObservationError;
 pub(crate) use plan::BoundObservationPlan;
 pub use plan::ObservationPlan;
-pub(crate) use session::ObservationSession;
+pub(crate) use session::{ObservationSession, ObservationSink};
 pub(crate) use stream::BoundObservationStream;
 pub use stream::ObservationStream;

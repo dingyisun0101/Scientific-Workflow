@@ -523,7 +523,6 @@ impl TaskExecutionHost for RuntimeTaskHost {
                 &self.environment.dependencies_json,
             )?);
         }
-        self.publish_progress();
         Ok(())
     }
 
@@ -542,7 +541,6 @@ impl TaskExecutionHost for RuntimeTaskHost {
             .observe(state)?;
         self.member_iterations[index] = state.time().iteration();
         self.member_targets[index] = target_iteration;
-        self.publish_progress();
         Ok(())
     }
 
@@ -568,8 +566,11 @@ impl TaskExecutionHost for RuntimeTaskHost {
         self.persistence[index] = None;
         self.member_iterations[index] = state.time().iteration();
         self.member_targets[index] = target_iteration;
-        self.publish_progress();
         Ok(())
+    }
+
+    fn finish_member_batch(&mut self) {
+        self.publish_progress();
     }
 }
 
@@ -584,9 +585,10 @@ fn ensemble_progress(iterations: &[u64], targets: &[Option<u64>]) -> (u64, Optio
     let iteration = iterations.iter().copied().max().unwrap_or(0);
     let target = targets
         .iter()
-        .copied()
-        .collect::<Option<Vec<_>>>()
-        .and_then(|targets| targets.into_iter().max());
+        .try_fold(None, |maximum, target| {
+            target.map(|target| Some(maximum.map_or(target, |previous: u64| previous.max(target))))
+        })
+        .flatten();
     (iteration, target)
 }
 

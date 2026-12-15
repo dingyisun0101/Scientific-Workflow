@@ -19,8 +19,12 @@ study/wf_configs/
 └── parameters.json  constants and sweeps
 ```
 
-A model-linked application calls `scientific_workflow::run(&Path)`. It registers
-its scientific `ExecutionUnit` implementations; Workflow owns scheduling,
+A model-linked application calls `scientific_workflow::run(&Path)`. On this
+development branch, prefer deferred `#[simulation]` models with study-owned
+`run_until` and `record` declarations; start with the
+[model authoring guide](docs/guide/5-scientific-models.md).
+The published 0.18.1 release uses registered `ExecutionUnit` implementations;
+those remain the advanced path for ensembles and custom coordination. Workflow owns scheduling,
 recording, capture, recovery, and storage. Physics in Parallel remains a numerical
 library consumed by application models.
 

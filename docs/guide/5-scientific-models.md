@@ -1,8 +1,90 @@
 # 5. Scientific models
 
-**Outcome:** adapt your own scientific model to the first study's execution-unit
-contract. Chapter 3 supplies a runnable counter model. The population-model
-illustrations below use different scientific fields to explain the same contract.
+**Outcome:** keep an independently usable numerical model and expose the small
+integration contract required by Workflow. Prefer the deferred path on this
+development branch. The advanced `ExecutionUnit` material below also describes
+the published 0.18.1 contract; it remains appropriate for coordinated ensembles.
+
+## Deferred Simulation on this branch
+
+`Simulation::define` validates parameters and retains recipes without filling
+numerical storage, reading files, or launching workers. `start` receives captured
+inputs, named seeds, and admitted resources. The live model supplies time, one
+complete scientific iteration, and independent named observations. It owns no
+`SystemState` mirror, recording writer, or scheduler.
+
+For a minimal scalar example:
+
+```rust,no_run
+use serde::Deserialize;
+use scientific_workflow::{ComputeRequirement, InitializationContext, UnitResult};
+use scientific_workflow::simulation::{Measurement, RunningSimulation, Simulation};
+use scientific_workflow::state::{StateSchemaProvider, StateTime};
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Parameters { initial_population: u64 }
+struct Population(Parameters);
+struct RunningPopulation { population: u64, iteration: u64 }
+
+#[scientific_workflow::simulation("population")]
+impl Simulation for Population {
+    type Parameters = Parameters;
+    type Running = RunningPopulation;
+    const COMPUTE: ComputeRequirement = ComputeRequirement::WorkflowPool;
+    const THREAD_COUNT_INVARIANT: bool = true;
+
+    fn observation_schema() -> StateSchemaProvider {
+        StateSchemaProvider::new("population.v1", br#"{"fields":[{"name":"population"}]}"#)
+    }
+    fn define(parameters: Parameters) -> UnitResult<Self> { Ok(Self(parameters)) }
+    fn start(self, _: &InitializationContext) -> UnitResult<RunningPopulation> {
+        Ok(RunningPopulation { population: self.0.initial_population, iteration: 0 })
+    }
+}
+impl RunningSimulation for RunningPopulation {
+    fn time(&self) -> StateTime { StateTime::from_iteration(self.iteration) }
+    fn advance(&mut self) -> UnitResult {
+        let population = self.population.checked_add(1).ok_or("population exceeds u64")?;
+        let iteration = self.iteration.checked_add(1).ok_or("iteration exceeds u64")?;
+        self.population = population;
+        self.iteration = iteration;
+        Ok(())
+    }
+    fn observe(&self, name: &str) -> UnitResult<Measurement> {
+        match name {
+            "population" => Ok(Measurement::new(self.population)),
+            _ => Err(format!("unknown observable `{name}`").into()),
+        }
+    }
+}
+```
+
+The study task supplies run and recording intent:
+
+```json
+{"simulation":"population","run_until":{"iteration":10000},
+ "record":{"population":{"every_iterations":100}}}
+```
+
+Its `parameters.json` section is `{"population":{"initial_population":10}}`.
+Global compute and storage policy stays in `runtime.json`. Workflow requests
+only due observations, including the final boundary, and moves each `Measurement`
+without cloning its numerical data. A real numerical application puts this
+integration implementation beside its independently usable library, forwarding
+`advance` and `observe` to that library's live run. Mathematical snapshot wrappers
+must satisfy `Measurement`'s serialization/ownership contract; do not assume every
+third-party observation type implements it.
+
+Use `BackendManagedNativeCpu` when a CPU-only native backend enforces a fixed
+task-local capacity and retains `InitializationContext::cpu_allocation()`. It
+receives no Workflow Rayon pool or GPU token. Auto policy accepts an explicit
+task thread request or fixes capacity at one; this grant never resizes. Use
+`BackendManaged` for the existing whole-visible-set JIT/mixed-device envelope.
+The [backend contract](../backend-execution.md) explains admission and lifetime.
+These branch APIs are not established by installing published Rust 0.18.1 alone.
+
+## Advanced ExecutionUnit authoring
 
 ## Why Serde and `Deserialize` appear
 
@@ -111,9 +193,10 @@ To add a growth parameter, change its Rust `Constants`, the matching
 so obsolete settings fail clearly. Do not add scheduling loops, output filenames,
 or JSON parsing inside the model: those remain Workflow responsibilities.
 
-To expose sampling cadence through JSON, add a cadence field to `Constants`
+For this advanced/released `ExecutionUnit` path, expose sampling cadence through JSON by adding a cadence field to `Constants`
 and use it in `preflight` to construct an observation plan. Observation policy
-is scientific model behavior; it is not an arbitrary `study.json` property.
+is scientific model behavior. On the deferred Simulation path above, the strict
+study-owned `record` declaration supplies that intent instead.
 
 ## Complete implementation and advanced APIs
 

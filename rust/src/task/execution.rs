@@ -60,6 +60,10 @@ pub(crate) trait TaskExecutionHost {
         target_iteration: Option<u64>,
         completion_reason: Option<Map<String, Value>>,
     ) -> TaskResult;
+
+    /// Aggregates telemetry once after a complete member inspection/observation
+    /// batch. Individual scientific recordings retain their own durability.
+    fn finish_member_batch(&mut self) {}
 }
 
 /// Complete semantic handoff when one member recording begins.
@@ -244,6 +248,7 @@ where
                 )?;
             }
         }
+        host.finish_member_batch();
 
         while members.iter().any(|member| !member.complete) {
             host.checkpoint();
@@ -304,6 +309,7 @@ where
             if !advanced {
                 return Err(MemberContractError::NonAdvancingStep.into());
             }
+            host.finish_member_batch();
             members = next_members;
         }
         Ok(())

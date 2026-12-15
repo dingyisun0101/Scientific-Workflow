@@ -61,3 +61,11 @@ execution/storage/numerical stack when defaults are disabled. The Python extensi
 also builds through the main package. Coalesce bounded telemetry off scientific
 stepping; never put full-state serialization or file/provider I/O under the shared
 status lock. Lifecycle/receipt/final publication durability must remain intact.
+
+Native CPU backend units may use fixed task-local `BackendManagedNativeCpu`
+admission. Keep their CPU token through the final numerical owner, bypass
+Workflow Rayon, supply no GPU token, and reject native-study budgets exceeding
+visible capacity. Preserve the existing whole-set `BackendManaged` JIT/device
+contract. Observation serializers must obey record limits before buffer growth;
+all due streams stage failure-atomically before submission. Small batches stay in
+bounded memory and larger batches may use Persistence-owned private spill.

@@ -296,12 +296,13 @@ pub enum PersistenceError {
     /// Returning immediately is essential: waiting for capacity can never
     /// make a record larger than the complete budget admissible.
     #[error(
-        "encoded record for stream `{stream}` has {bytes} bytes, exceeding the queue limit of {limit}"
+        "encoded record for stream `{stream}` requires at least {bytes} bytes, exceeding the queue limit of {limit}"
     )]
     RecordTooLarge {
         /// Logical stream that rejected the encoded record.
         stream: String,
-        /// Exact framed size of the rejected record.
+        /// Framed bytes required by the rejected write. Encoding may stop before
+        /// visiting the remainder, so this is a lower bound on the complete size.
         bytes: u64,
         /// Configured strict queue-byte limit.
         limit: u64,

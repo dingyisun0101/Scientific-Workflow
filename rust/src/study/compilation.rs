@@ -51,6 +51,38 @@ pub(crate) fn compile(
                                 execution_unit: parameters.execution_unit().to_owned(),
                             }
                         })?;
+                    let resolved_threads = if registration.compute_requirement()
+                        == ComputeRequirement::BackendManagedNativeCpu
+                    {
+                        let requested = threads.unwrap_or(1);
+                        let visible = std::thread::available_parallelism()
+                            .map_err(|source| {
+                                StudyError::execution_unit_preflight(
+                                    phase.name(),
+                                    parameters.execution_unit(),
+                                    parameters.ordinal(),
+                                    Box::new(source),
+                                )
+                            })?
+                            .get();
+                        let budget = project.manifest().threads();
+                        if requested == 0
+                            || requested > budget
+                            || requested > visible
+                            || budget > visible
+                        {
+                            return Err(StudyError::NativeCpuBudget {
+                                phase: phase.name().to_owned(),
+                                execution_unit: parameters.execution_unit().to_owned(),
+                                requested,
+                                budget,
+                                visible,
+                            });
+                        }
+                        Some(requested)
+                    } else {
+                        *threads
+                    };
                     if registration.compute_requirement() == ComputeRequirement::BackendManaged {
                         let required = std::thread::available_parallelism()
                             .map_err(|source| {
@@ -76,12 +108,19 @@ pub(crate) fn compile(
                     }
                     if registration.compute_requirement() == ComputeRequirement::WorkflowPool
                         && project.manifest().compute_mode() == ComputeMode::Auto
-                        && !registration.thread_count_invariant()
                     {
-                        return Err(StudyError::AutoComputeRequiresInvariantUnit {
-                            phase: phase.name().to_owned(),
-                            execution_unit: parameters.execution_unit().to_owned(),
-                        });
+                        if threads.is_some() {
+                            return Err(StudyError::AutoComputeFixedThreads {
+                                phase: phase.name().to_owned(),
+                                execution_unit: parameters.execution_unit().to_owned(),
+                            });
+                        }
+                        if !registration.thread_count_invariant() {
+                            return Err(StudyError::AutoComputeRequiresInvariantUnit {
+                                phase: phase.name().to_owned(),
+                                execution_unit: parameters.execution_unit().to_owned(),
+                            });
+                        }
                     }
                     let (state, schema) = if let Some(state) = state {
                         let schema = schemas
@@ -145,7 +184,7 @@ pub(crate) fn compile(
                         ),
                         format!("{} #{}", parameters.execution_unit(), parameters.ordinal()),
                         registration.make_task(parameters.clone(), state, schema, observation_plan),
-                        *threads,
+                        resolved_threads,
                     )
                 }
                 ResolvedTask::Program { program, .. } => {

@@ -71,6 +71,78 @@ impl Serialize for RejectEncoding {
     }
 }
 
+/// A late stream can fail after earlier records have already spilled privately.
+#[derive(Clone)]
+struct RecoverableEncoding {
+    reject: bool,
+}
+impl Serialize for RecoverableEncoding {
+    fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        if self.reject {
+            return Err(serde::ser::Error::custom(
+                "late staged serialization failure",
+            ));
+        }
+        serializer.serialize_str("accepted")
+    }
+}
+
+#[test]
+fn multi_stream_spill_failure_submits_nothing_and_retries_every_marker() {
+    let workspace = TempWorkspace::new("atomic-spill");
+    let schema = spec();
+    let plan = ObservationPlan::streams([
+        ObservationStream::fields("first", ["population"]).unwrap(),
+        ObservationStream::fields("second", ["population"]).unwrap(),
+        ObservationStream::fields("late", ["activity"]).unwrap(),
+    ])
+    .unwrap();
+    let mut output = create_recording(workspace.run(), &schema, plan, 128).unwrap();
+    let mut state = schema.create_empty_state(StateTime::from_iteration(3));
+    state
+        .initialize_payload("population", vec![1_u8; 40])
+        .unwrap();
+    state
+        .initialize_payload("activity", RecoverableEncoding { reject: true })
+        .unwrap();
+    assert!(
+        matches!(output.observe_state(&state), Err(PersistenceError::Observation { source: ObservationError::EncodeField { stream, .. } }) if stream == "late")
+    );
+    assert!(fs::read_dir(workspace.run()).unwrap().all(|entry| {
+        !entry
+            .unwrap()
+            .file_name()
+            .to_string_lossy()
+            .starts_with(".observation-stage-")
+    }));
+    state
+        .payload_mut::<RecoverableEncoding>("activity")
+        .unwrap()
+        .reject = false;
+    output.observe_state(&state).unwrap();
+    output.record_final_state(&state).unwrap();
+    output.complete_recording().unwrap();
+    let metadata: Value =
+        serde_json::from_slice(&fs::read(workspace.run().join("metadata.json")).unwrap()).unwrap();
+    for stream in metadata["streams"].as_array().unwrap() {
+        let chunks = stream["chunks"].as_array().unwrap();
+        assert_eq!(
+            chunks
+                .iter()
+                .map(|chunk| chunk["records"].as_u64().unwrap())
+                .sum::<u64>(),
+            1
+        );
+        let path = workspace
+            .run()
+            .join(stream["directory"].as_str().unwrap())
+            .join(chunks[0]["file"].as_str().unwrap());
+        let bytes = fs::read(path).unwrap();
+        let record: Value = serde_json::from_slice(&bytes).unwrap();
+        assert_eq!(record["iteration"], 3);
+    }
+}
+
 fn fixture_path() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/state.json")
 }

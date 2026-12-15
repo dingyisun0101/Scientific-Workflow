@@ -256,6 +256,9 @@ directory creation and durable status transitions.
   observation boundaries.
 - State owns each member's `SystemState`; Task only borrows it.
 - Runtime owns cancellation, aggregate progress, scheduling, and summaries.
+  Task completes one progress batch after initial member inspection and after
+  each complete unit step. Runtime aggregates once per batch, while scientific
+  observations and final recording durability remain per member.
 - Persistence opens one recording for a standalone member or one recording per
   ensemble member. Multi-member task recordings live beneath
   `members/member-<index>` in stable index order.
