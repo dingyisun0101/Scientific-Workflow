@@ -1,4 +1,4 @@
-# Storage API — Rust 0.18.1
+# Storage API — Rust 0.19.0
 
 Private transport, verified content publication and destination coordination.
 

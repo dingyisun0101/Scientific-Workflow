@@ -1,4 +1,4 @@
-# Artifact API — Rust 0.18.1
+# Artifact API — Rust 0.19.0
 
 Backend-neutral immutable references, portable selections, verified readers and consumer ownership.
 

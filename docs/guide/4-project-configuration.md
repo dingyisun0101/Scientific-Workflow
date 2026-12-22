@@ -70,7 +70,7 @@ to 0. Declare all scientific external dependencies before launch.
 Full replay requires a study-owned `verification` program or Python declaration
 and an explicit nonempty `criteria` object. See [sealing](../reference/sealing.md).
 
-## Registered simulations on the test branch
+## Registered simulations in Rust 0.19
 
 A registered `Simulation` can be selected directly. Keep its scientific target and
 recording intent together in the task declaration:

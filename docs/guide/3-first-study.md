@@ -1,11 +1,10 @@
 # 3. First study
 
-This branch's preferred path for a new numerical model is deferred
+The preferred path for a new numerical model is deferred
 [`Simulation` authoring](5-scientific-models.md#deferred-simulation-on-this-branch).
 It separates numerical ownership from sampled observations and declares
 `simulation`, `run_until`, and `record` in the study task. The source contract is
-[here](../../rust/src/task/simulation/api.md). This is development-branch
-capability; published Rust 0.18.1 consumers use the execution-unit example below.
+[here](../../rust/src/task/simulation/api.md).
 
 The complete registered counter model is in
 [examples/standalone_study](../../examples/standalone_study/src/main.rs). Its

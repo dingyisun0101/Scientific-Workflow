@@ -1,6 +1,6 @@
 # Simulation authoring
 
-This test-branch API lets a model register its deferred constructor with
+This API lets a model register its deferred constructor with
 `#[scientific_workflow::simulation("model-name")]` on an implementation of
 `scientific_workflow::simulation::Simulation`. Ordinary models need no handwritten
 ExecutionUnit, member bookkeeping, host state mirror, persistence writer, or pool.

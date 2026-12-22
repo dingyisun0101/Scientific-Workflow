@@ -1,9 +1,8 @@
 # 5. Scientific models
 
 **Outcome:** keep an independently usable numerical model and expose the small
-integration contract required by Workflow. Prefer the deferred path on this
-development branch. The advanced `ExecutionUnit` material below also describes
-the published 0.18.1 contract; it remains appropriate for coordinated ensembles.
+integration contract required by Workflow. Use deferred simulations for ordinary models.
+Use ExecutionUnit for advanced ensemble coordination.
 
 ## Deferred Simulation on this branch
 
@@ -82,7 +81,6 @@ receives no Workflow Rayon pool or GPU token. Auto policy accepts an explicit
 task thread request or fixes capacity at one; this grant never resizes. Use
 `BackendManaged` for the existing whole-visible-set JIT/mixed-device envelope.
 The [backend contract](../backend-execution.md) explains admission and lifetime.
-These branch APIs are not established by installing published Rust 0.18.1 alone.
 
 ## Advanced ExecutionUnit authoring
 

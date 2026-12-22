@@ -1,4 +1,4 @@
-# Study API — Rust 0.18.1
+# Study API — Rust 0.19.0
 
 Effect-free binding of parsed declarations, linked registrations, schemas and observation plans.
 

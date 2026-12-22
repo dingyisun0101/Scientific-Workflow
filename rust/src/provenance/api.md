@@ -1,4 +1,4 @@
-# Provenance API — Rust 0.18.1
+# Provenance API — Rust 0.19.0
 
 Frozen reproduction closure capture and integrity reporting.
 

@@ -2,7 +2,7 @@
 
 Read this file before creating, configuring, running, analyzing, or migrating a
 Workflow application. Framework maintainers also read [../AGENTS.md](../AGENTS.md).
-Current contracts are Rust 0.18.1 / Python 0.7.2; follow [migration.md](migration.md)
+Current contracts are Rust 0.19.0 / Python 0.7.2; follow [migration.md](migration.md)
 for the fully breaking upgrade.
 
 ## Scientific ownership
@@ -21,9 +21,9 @@ wf_configs/. Science/graph/seeds/replicate count belong in study; global operati
 in runtime; resolved values/sweeps in parameters. Task/phase-specific resources,
 environments, concurrency, and timeout remain local to their declaration.
 Unknown fields and duplicate keys are errors. Use strict typed constants.
-On the development branch, register ordinary deferred models with `#[simulation]`
+Register ordinary deferred models with `#[simulation]`
 and call the root `run(&Path)` facade. Use `#[execution_unit]` for advanced
-ensembles/custom coordination and for the published 0.18.1 API.
+ensembles/custom coordination.
 Do not construct schedulers, persistence writers, output ordinals, or dashboards.
 
 ## Execution and evidence
@@ -68,8 +68,8 @@ requiring the user's authorization.
 Validate capture with the deployment's actual interpreter layout. A venv-only
 check does not establish that a global-prefix Python installation is reproducible.
 
-Use the macro helper selected by the same locked Workflow revision; do not mix
-development model APIs with the published release. NPY conversion requires
+Use the macro helper selected by Workflow 0.19.
+NPY conversion requires
 NumPy 2.5.5+ and threadpoolctl 3.8+; source builds
 use Maturin 1.16+. Install the coordinated Python 0.7 companion, including its native extension. Dependency qualification is recorded in
 [../upstream.md](../upstream.md).

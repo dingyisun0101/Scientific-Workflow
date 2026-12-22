@@ -2,7 +2,7 @@
 
 Scientific Workflow runs configuration-driven scientific studies with linked Rust
 models, external programs, Python analysis, verified recordings, and reproducible
-retention. Current releases are Rust 0.18.1 and Python 0.7.2. The Rust 0.17 /
+retention. Current releases are Rust 0.19.0 and Python 0.7.2. The Rust 0.17 /
 Python 0.7 generation is **fully breaking**.
 Read [package migration](docs/migration-0.18.md) and
 [configuration migration](docs/migration.md) before upgrading an existing application.
@@ -19,12 +19,12 @@ study/wf_configs/
 └── parameters.json  constants and sweeps
 ```
 
-A model-linked application calls `scientific_workflow::run(&Path)`. On this
-development branch, prefer deferred `#[simulation]` models with study-owned
+A model-linked application calls `scientific_workflow::run(&Path)`.
+Prefer deferred `#[simulation]` models with study-owned
 `run_until` and `record` declarations; start with the
 [model authoring guide](docs/guide/5-scientific-models.md).
-The published 0.18.1 release uses registered `ExecutionUnit` implementations;
-those remain the advanced path for ensembles and custom coordination. Workflow owns scheduling,
+Registered `ExecutionUnit` implementations
+remain the advanced path for ensembles and custom coordination. Workflow owns scheduling,
 recording, capture, recovery, and storage. Physics in Parallel remains a numerical
 library consumed by application models.
 

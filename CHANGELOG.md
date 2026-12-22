@@ -1,5 +1,11 @@
 # Changelog
 
+## Rust 0.19.0
+
+- Register deferred simulations with scientific-workflow-macros 0.2.3 and configure their observation schedules in studies.
+- Admit bounded native CPU tasks and stage observations within bounded buffers.
+- Use the registry macro helper for the library and keep Python packaging separate.
+
 ## Rust 0.18.1 / Python 0.7.2 — 2026-11-28
 
 - Preserve captured Python search entries nested below the standard library,

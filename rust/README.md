@@ -1,4 +1,4 @@
-# scientific-workflow 0.18.1
+# scientific-workflow 0.19.0
 
 Linux scientific execution library with immutable StudyPlan compilation, linked
 ExecutionUnit registration, captured independent engines, versioned socket control,
@@ -27,18 +27,18 @@ viewer when defaults are disabled. `cli` builds the controller; `full` includes
 all Rust tools. `python` enables the native companion bridge from this same crate.
 
 ```toml
-scientific-workflow = { version = "0.18.1", default-features = false, features = ["client"] }
+scientific-workflow = { version = "0.19.0", default-features = false, features = ["client"] }
 ```
 
 ```sh
-cargo install scientific-workflow --version 0.18.1 --features cli,dashboard --bins --locked
+cargo install scientific-workflow --version 0.19.0 --features cli,dashboard --bins --locked
 ```
 
 Progress persistence is coalesced off the model-stepping thread; lifecycle facts
 and final authoritative publication remain durable. See
 [package migration](https://github.com/dingyisun0101/Scientific-Workflow/blob/main/docs/migration-0.18.md).
 
-On the integration test branch, deferred models can implement
+Deferred models can implement
 `simulation::Simulation` and register with `#[simulation("model-name")]`.
 Workflow supplies the task bridge and requests only observations due under the
 task's `run_until` and `record` declarations. Numerical models and their backends
