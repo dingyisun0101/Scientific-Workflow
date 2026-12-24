@@ -8,6 +8,30 @@ from scientific_workflow.context import parameters, study_path, TaskContextError
 
 
 class UtilitiesTests(unittest.TestCase):
+    def test_calculation_value_is_checked_and_has_no_iteration(self):
+        import hashlib
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "result.json"
+            path.write_bytes(json.dumps(dict(
+                format="scientific-workflow-calculation.v1", task="task", member="solve",
+                index=0, workload="solve", compute={}, seeds=None, value=[1, 4]
+            )).encode())
+            member = dict(identity="solve", output_directory=directory,
+                          sha256=hashlib.sha256(path.read_bytes()).hexdigest())
+            task = dict(identity="task", output_directory=directory, workload=dict(
+                kind="calculation", execution_unit="solve", members=[member]))
+            snapshot = [dict(phase="prepare", tasks=[task])]
+            deps = Dependencies(snapshot)
+            self.assertIsNone(deps.recordings().optional())
+            result = deps.calculations().in_phase("prepare").execution_unit("solve").one()
+            self.assertEqual(result.result(), [1, 4])
+            path.write_bytes(b"{}")
+            with self.assertRaises(DependencyError):
+                result.result()
+            member["final_iteration"] = 0
+            with self.assertRaises(DependencyError):
+                Dependencies(snapshot)
+
     def test_dependency_cardinality_extensions_and_artifact_paths(self):
         value = [{"phase": phase, "tasks": [{"identity": "t", "output_directory": f"/run/{phase}", "workload": {"kind": "program", "executable": "/bin/sh"}}]} for phase in ("a", "b")]
         deps = Dependencies(value)
@@ -45,7 +69,7 @@ class SnapshotIntegrityTests(unittest.TestCase):
 
     def test_current_program_and_receipt_anchors_are_required_when_present(self):
         for name, current, old in (("program.json", "scientific-workflow-program-v2", "scientific-workflow-program-v1"),
-                                  ("workflow-result.json", "scientific-workflow-task-result.v3", "scientific-workflow-task-result.v1")):
+                                  ("workflow-result.json", "scientific-workflow-task-result.v4", "scientific-workflow-task-result.v1")):
             with self.subTest(name=name), tempfile.TemporaryDirectory() as temporary:
                 root = Path(temporary)
                 refs = seal_inputs(root)

@@ -1,4 +1,4 @@
-# Python API — 0.7.2
+# Python API — 0.8.0
 
 ## Basic API
 
@@ -33,4 +33,13 @@ with inputs.materialize("/absolute/cache", 1_000_000) as lease:
 
 Private native bindings and underscore modules, direct CAS/provider path parsing,
 a separate storage implementation, or old project-module imports. No aliases
-bridge the breaking 0.7 generation. See the migration and current Python guide.
+bridge the breaking 0.8 generation. See the migration and current Python guide.
+
+## Workload results
+
+Call `dependencies.calculations().in_phase("prepare").one().result()` to
+read a verified JSON value. Use `recordings().one().latest(stream, field)`
+for one value or iterate `series(stream, field)` to the end for verified
+iteration and value pairs. The same phase, task, registration key and
+member filters apply to both forms. No calculation participates in NPY
+trajectory conversion. See the [result contract](../../../protocol/workload-results.md).

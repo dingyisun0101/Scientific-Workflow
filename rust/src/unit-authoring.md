@@ -1,6 +1,6 @@
 Configuration-driven scientific workflow execution.
 
-An ordinary application defines registered [`ExecutionUnit`]
+An ordinary application defines registered [`StateSimulation`]
 implementations, writes `wf_configs/study.json`, its declared named
 state-schema documents, `wf_configs/runtime.json`, and the central `wf_configs/parameters.json`, then
 calls [`run`] with the project root. Workflow infers task
@@ -28,8 +28,8 @@ struct Constants { initial: u64, steps: u64 }
 
 struct ExampleUnit { state: SystemState, target_iteration: u64 }
 
-#[scientific_workflow::execution_unit("example")]
-impl ExecutionUnit for ExampleUnit {
+#[scientific_workflow::simulation("example")]
+impl StateSimulation for ExampleUnit {
     type Constants = Constants;
 
     fn preflight(constants: &Constants, _schema: &SystemStateSchema) -> UnitResult<ObservationPlan> {

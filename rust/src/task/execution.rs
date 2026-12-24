@@ -11,7 +11,7 @@ use crate::observation::BoundObservationPlan;
 use crate::state::{SystemState, SystemStateSchema};
 
 use super::TaskResult;
-use super::unit::{ExecutionUnit, InitializationContext, MemberView};
+use super::unit::{InitializationContext, MemberView, StateSimulation};
 
 /// The runtime-owned services a task may use while executing.
 ///
@@ -60,6 +60,19 @@ pub(crate) trait TaskExecutionHost {
         target_iteration: Option<u64>,
         completion_reason: Option<Map<String, Value>>,
     ) -> TaskResult;
+
+    /// Report a calculation's completed work without introducing an iteration.
+    fn report_work(&self, _member: &str, _completed: u64) {}
+
+    fn publish_result(
+        &mut self,
+        _index: usize,
+        _count: usize,
+        _identity: &str,
+        _value: &dyn erased_serde::Serialize,
+    ) -> TaskResult {
+        Err("host does not support calculation results".into())
+    }
 
     /// Aggregates telemetry once after a complete member inspection/observation
     /// batch. Individual scientific recordings retain their own durability.
@@ -139,7 +152,85 @@ pub(crate) trait TaskDefinition: Send + Sync {
     fn execute(&self, host: &mut dyn TaskExecutionHost) -> TaskResult;
 }
 
-pub(crate) struct ExecutionUnitDefinition<U> {
+/// Owns admission checkpoints for both forms. Live values stay on this task's
+/// thread except when the selected adapter explicitly supports pool dispatch.
+pub(super) fn drive<W>(
+    host: &mut dyn TaskExecutionHost,
+    start: impl FnOnce(&dyn TaskExecutionHost, &InitializationContext) -> TaskResult<W>,
+    mut advance: impl FnMut(&dyn TaskExecutionHost, &mut W) -> TaskResult,
+    mut boundary: impl FnMut(&mut dyn TaskExecutionHost, &mut W) -> TaskResult<bool>,
+) -> TaskResult {
+    host.checkpoint();
+    if host.cancellation_requested() {
+        return Ok(());
+    }
+    let context = host
+        .initialization_context()
+        .ok_or("missing workload context")?;
+    if context.gpu_allocation().is_none() {
+        context.placement().check(crate::Device::Cpu)?;
+    }
+    let mut live = start(host, context)?;
+    loop {
+        host.checkpoint();
+        if host.cancellation_requested() {
+            return Ok(());
+        }
+        let complete = boundary(host, &mut live)?;
+        host.finish_member_batch();
+        if complete {
+            return Ok(());
+        }
+        host.checkpoint();
+        if host.cancellation_requested() {
+            return Ok(());
+        }
+        advance(host, &mut live)?;
+    }
+}
+
+pub(super) trait Dispatch<T> {
+    fn call(
+        host: &dyn TaskExecutionHost,
+        operation: impl FnOnce() -> TaskResult<T> + Send,
+    ) -> TaskResult<T>;
+}
+
+/// Compile-time permission to register models that support host pool dispatch.
+pub struct Pool {
+    pub(crate) _private: (),
+}
+impl<T: Send> Dispatch<T> for Pool {
+    fn call(
+        host: &dyn TaskExecutionHost,
+        operation: impl FnOnce() -> TaskResult<T> + Send,
+    ) -> TaskResult<T> {
+        let mut slot = None;
+        let mut operation = Some(operation);
+        host.compute(&mut || {
+            slot = Some(operation.take().expect("compute invoked once")()?);
+            Ok(())
+        })?;
+        slot.ok_or_else(|| "compute did not run".into())
+    }
+}
+
+/// Compile-time permission to register task-local numerical models.
+pub struct Local {
+    pub(crate) _private: (),
+}
+impl<T> Dispatch<T> for Local {
+    fn call(
+        _: &dyn TaskExecutionHost,
+        operation: impl FnOnce() -> TaskResult<T> + Send,
+    ) -> TaskResult<T> {
+        operation()
+    }
+}
+
+pub(crate) struct SimulationDefinition<U> {
+    advance: fn(&dyn TaskExecutionHost, &mut U) -> TaskResult,
+    start: fn(&Self, &dyn TaskExecutionHost, &InitializationContext) -> TaskResult<U>,
     parameters: ResolvedExecutionUnitParameters,
     schema: SystemStateSchema,
     observation_plan: BoundObservationPlan,
@@ -150,169 +241,188 @@ pub(crate) struct ExecutionUnitDefinition<U> {
     ) -> TaskResult<U>,
 }
 
-impl<U> ExecutionUnitDefinition<U>
-where
-    U: ExecutionUnit,
-{
-    pub(crate) fn new(
-        parameters: ResolvedExecutionUnitParameters,
-        schema: SystemStateSchema,
-        observation_plan: BoundObservationPlan,
-    ) -> Self {
-        Self {
-            parameters,
-            schema,
-            observation_plan,
-            initialize: |parameters, schema, context| {
-                U::initialize(parameters.decode()?, schema, context)
-            },
-        }
+/// Boundary facts consumed by the driver. Each adapter owns its live storage.
+pub(in crate::task) trait LiveSimulation {
+    fn member_count(&self) -> usize;
+    fn member(&self, index: usize) -> Option<MemberView<'_>>;
+    fn step(&mut self) -> TaskResult;
+}
+
+impl<U: StateSimulation> LiveSimulation for U {
+    fn member_count(&self) -> usize {
+        StateSimulation::member_count(self)
+    }
+    fn member(&self, index: usize) -> Option<MemberView<'_>> {
+        StateSimulation::member(self, index)
+    }
+    fn step(&mut self) -> TaskResult {
+        StateSimulation::step(self)
     }
 }
 
-impl<U: ExecutionUnit> ExecutionUnitDefinition<U> {
-    /// Uses a specialized adapter while retaining the uniform execution driver.
-    pub(super) fn with_initializer(
-        mut self,
+impl<U: StateSimulation + Send> SimulationDefinition<U> {
+    pub(crate) fn new(
+        parameters: ResolvedExecutionUnitParameters,
+        schema: SystemStateSchema,
+        plan: BoundObservationPlan,
+    ) -> Self {
+        Self::adapt::<Pool>(
+            parameters,
+            schema,
+            plan,
+            |host, unit| host.compute(&mut || StateSimulation::step(unit)),
+            |parameters, schema, context| U::initialize(parameters.decode()?, schema, context),
+        )
+    }
+}
+
+impl<U: LiveSimulation> SimulationDefinition<U> {
+    pub(super) fn adapt<D: Dispatch<U>>(
+        parameters: ResolvedExecutionUnitParameters,
+        schema: SystemStateSchema,
+        observation_plan: BoundObservationPlan,
+        advance: fn(&dyn TaskExecutionHost, &mut U) -> TaskResult,
         initialize: fn(
             &ResolvedExecutionUnitParameters,
             &SystemStateSchema,
             &InitializationContext,
         ) -> TaskResult<U>,
     ) -> Self {
-        self.initialize = initialize;
-        self
+        Self {
+            advance,
+            start: |this, host, context| {
+                D::call(host, || {
+                    (this.initialize)(&this.parameters, &this.schema, context)
+                })
+            },
+            parameters,
+            schema,
+            observation_plan,
+            initialize,
+        }
     }
 }
 
-impl<U> TaskDefinition for ExecutionUnitDefinition<U>
+impl<U> TaskDefinition for SimulationDefinition<U>
 where
-    U: ExecutionUnit,
+    U: LiveSimulation,
 {
     fn execute(&self, host: &mut dyn TaskExecutionHost) -> TaskResult {
-        host.checkpoint();
-        if host.cancellation_requested() {
-            return Ok(());
-        }
-
-        let schema = self.schema.clone();
-
-        let context = host
-            .initialization_context()
-            .expect("an execution-unit task retains an initialization context");
-        let mut initialized = None;
-        host.compute(&mut || {
-            initialized = Some((self.initialize)(&self.parameters, &schema, context)?);
-            Ok(())
-        })?;
-        let mut unit = initialized.expect("successful initialization returns a unit");
-        let member_count = unit.member_count();
-        if member_count == 0 {
-            return Err(MemberContractError::EmptyExecutionUnit.into());
-        }
-        if unit.member(member_count).is_some() {
-            return Err(MemberContractError::MemberOutsideDeclaredCount {
-                index: member_count,
-            }
-            .into());
-        }
-
-        let mut members = inspect_initial_members(&unit, &schema, member_count)?;
-        context
-            .validate_member_identities(members.iter().map(|member| member.identity.as_ref()))?;
-        let seed_derivations = members
-            .iter()
-            .map(|member| context.metadata_for_member(&member.identity))
-            .collect::<Vec<_>>();
-        host.checkpoint();
-        if host.cancellation_requested() {
-            return Ok(());
-        }
-        for (index, member) in members.iter().enumerate() {
-            let view = required_member(&unit, index)?;
-            host.begin_member(MemberInitialization {
-                index,
-                member_count,
-                identity: &member.identity,
-                seed_derivation: seed_derivations[index].clone(),
-                plan: self.observation_plan.clone(),
-                state: view.state(),
-                target_iteration: member.target,
-            })?;
-            if member.complete {
-                host.observe_member_final(
-                    index,
-                    view.state(),
-                    member.target,
-                    completion_reason(view),
-                )?;
-            }
-        }
-        host.finish_member_batch();
-
-        while members.iter().any(|member| !member.complete) {
-            host.checkpoint();
-            if host.cancellation_requested() {
-                return Ok(());
-            }
-
-            host.compute(&mut || unit.step())?;
-            if unit.member_count() != member_count {
-                return Err(MemberContractError::MemberCountChanged {
-                    previous: member_count,
-                    next: unit.member_count(),
-                }
-                .into());
-            }
-            let next_members = inspect_members(&unit, &schema, &members)?;
-            let mut advanced = false;
-            for (index, (previous, next)) in members.iter().zip(&next_members).enumerate() {
-                let view = required_member(&unit, index)?;
-                if previous.complete {
-                    if !next.complete {
-                        return Err(MemberContractError::CompletionReversed {
-                            identity: next.identity.clone(),
+        let schema = &self.schema;
+        let mut previous_batch: Option<Vec<MemberSnapshot>> = None;
+        drive(
+            host,
+            |host, ctx| (self.start)(self, host, ctx),
+            self.advance,
+            |host, live| {
+                let unit = &*live;
+                let Some(members) = previous_batch.take() else {
+                    let context = host.initialization_context().expect("validated context");
+                    context.verify_placement()?;
+                    let member_count = unit.member_count();
+                    if member_count == 0 {
+                        return Err(MemberContractError::EmptyExecutionUnit.into());
+                    }
+                    if unit.member(member_count).is_some() {
+                        return Err(MemberContractError::MemberOutsideDeclaredCount {
+                            index: member_count,
                         }
                         .into());
                     }
-                    if next.iteration != previous.iteration {
-                        return Err(MemberContractError::CompletedMemberAdvanced {
+
+                    let members = inspect_initial_members(unit, schema, member_count)?;
+                    context.validate_member_identities(
+                        members.iter().map(|member| member.identity.as_ref()),
+                    )?;
+                    let seed_derivations = members
+                        .iter()
+                        .map(|member| context.metadata_for_member(&member.identity))
+                        .collect::<Vec<_>>();
+                    for (index, member) in members.iter().enumerate() {
+                        let view = required_member(unit, index)?;
+                        host.begin_member(MemberInitialization {
+                            index,
+                            member_count,
+                            identity: &member.identity,
+                            seed_derivation: seed_derivations[index].clone(),
+                            plan: self.observation_plan.clone(),
+                            state: view.state(),
+                            target_iteration: member.target,
+                        })?;
+                        if member.complete {
+                            host.observe_member_final(
+                                index,
+                                view.state(),
+                                member.target,
+                                completion_reason(view),
+                            )?;
+                        }
+                    }
+                    let complete = members.iter().all(|member| member.complete);
+                    previous_batch = Some(members);
+                    return Ok(complete);
+                };
+                let member_count = members.len();
+                if unit.member_count() != member_count {
+                    return Err(MemberContractError::MemberCountChanged {
+                        previous: member_count,
+                        next: unit.member_count(),
+                    }
+                    .into());
+                }
+                let next_members = inspect_members(unit, schema, &members)?;
+                let mut advanced = false;
+                for (index, (previous, next)) in members.iter().zip(&next_members).enumerate() {
+                    let view = required_member(unit, index)?;
+                    if previous.complete {
+                        if !next.complete {
+                            return Err(MemberContractError::CompletionReversed {
+                                identity: next.identity.clone(),
+                            }
+                            .into());
+                        }
+                        if next.iteration != previous.iteration {
+                            return Err(MemberContractError::CompletedMemberAdvanced {
+                                identity: next.identity.clone(),
+                                previous: previous.iteration,
+                                next: next.iteration,
+                            }
+                            .into());
+                        }
+                        continue;
+                    }
+                    if next.iteration < previous.iteration {
+                        return Err(MemberContractError::IterationRegressed {
                             identity: next.identity.clone(),
                             previous: previous.iteration,
                             next: next.iteration,
                         }
                         .into());
                     }
-                    continue;
-                }
-                if next.iteration < previous.iteration {
-                    return Err(MemberContractError::IterationRegressed {
-                        identity: next.identity.clone(),
-                        previous: previous.iteration,
-                        next: next.iteration,
+                    if next.iteration > previous.iteration {
+                        advanced = true;
+                        if !next.complete {
+                            host.observe_member_step(index, view.state(), next.target)?;
+                        }
                     }
-                    .into());
+                    if next.complete {
+                        advanced = true;
+                        host.observe_member_final(
+                            index,
+                            view.state(),
+                            next.target,
+                            completion_reason(view),
+                        )?;
+                    }
                 }
-                if next.iteration > previous.iteration {
-                    advanced = true;
-                    host.observe_member_step(index, view.state(), next.target)?;
+                if !advanced {
+                    return Err(MemberContractError::NonAdvancingStep.into());
                 }
-                if next.complete {
-                    host.observe_member_final(
-                        index,
-                        view.state(),
-                        next.target,
-                        completion_reason(view),
-                    )?;
-                }
-            }
-            if !advanced {
-                return Err(MemberContractError::NonAdvancingStep.into());
-            }
-            host.finish_member_batch();
-            members = next_members;
-        }
-        Ok(())
+                let complete = next_members.iter().all(|member| member.complete);
+                previous_batch = Some(next_members);
+                Ok(complete)
+            },
+        )
     }
 }
 
@@ -362,7 +472,7 @@ struct MemberSnapshot {
 
 fn required_member<M>(unit: &M, index: usize) -> Result<MemberView<'_>, MemberContractError>
 where
-    M: ExecutionUnit,
+    M: LiveSimulation,
 {
     unit.member(index)
         .ok_or(MemberContractError::MissingMember { index })
@@ -374,7 +484,7 @@ fn inspect_initial_members<M>(
     member_count: usize,
 ) -> Result<Vec<MemberSnapshot>, MemberContractError>
 where
-    M: ExecutionUnit,
+    M: LiveSimulation,
 {
     let mut identities = std::collections::HashSet::with_capacity(member_count);
     let mut states = std::collections::HashSet::with_capacity(member_count);
@@ -408,7 +518,7 @@ fn inspect_members<M>(
     previous: &[MemberSnapshot],
 ) -> Result<Vec<MemberSnapshot>, MemberContractError>
 where
-    M: ExecutionUnit,
+    M: LiveSimulation,
 {
     let mut members = Vec::with_capacity(previous.len());
     for (index, expected) in previous.iter().enumerate() {
@@ -441,7 +551,7 @@ fn completion_reason(view: MemberView<'_>) -> Option<Map<String, Value>> {
         .cloned()
 }
 
-fn validate_identity(identity: &str, index: usize) -> Result<(), MemberContractError> {
+pub(super) fn validate_identity(identity: &str, index: usize) -> Result<(), MemberContractError> {
     if identity.is_empty() || identity.trim() != identity {
         Err(MemberContractError::InvalidIdentity {
             index,
@@ -479,7 +589,7 @@ fn validate_target_progress(
 }
 
 #[derive(Debug, Error)]
-enum MemberContractError {
+pub(super) enum MemberContractError {
     #[error("member index {index} shares its SystemState owner with another member")]
     SharedStateOwner { index: usize },
     #[error("a scientific execution unit must expose at least one member")]

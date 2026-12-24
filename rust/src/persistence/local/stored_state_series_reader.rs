@@ -255,6 +255,34 @@ impl StoredStateSeriesReader {
         Ok(series)
     }
 
+    /// Verify, decode and visit one chunk at a time, preserving ordering across chunks.
+    /// Earlier callbacks cannot establish integrity of later chunks. Only successful
+    /// return confirms the entire stream. Defer external publication until then.
+    pub fn visit_stream(
+        &self,
+        stream: &str,
+        mut visit: impl FnMut(&SystemState) -> crate::UnitResult,
+    ) -> crate::UnitResult {
+        let declaration =
+            self.metadata
+                .stream(stream)
+                .ok_or_else(|| PersistenceError::UnknownStateStream {
+                    stream: stream.into(),
+                })?;
+        self.decoders
+            .require(declaration.fields.iter().map(|field| field.name.as_str()))?;
+        let spec = stream_spec(&self.metadata_path, declaration)?;
+        let mut previous = None;
+        for chunk in &declaration.chunks {
+            let mut series = StateSeries::new(spec.clone());
+            self.read_chunk(declaration, chunk, &mut previous, &mut series)?;
+            for state in series.iter() {
+                visit(state)?;
+            }
+        }
+        Ok(())
+    }
+
     /// Reconstructs every declared stream in metadata order.
     ///
     /// Distinct stream schemas and sampling intervals remain distinct series. If any

@@ -112,7 +112,7 @@ pub struct SystemStateSchema {
 /// One reusable static state-schema document supplied by an upstream crate.
 ///
 /// An execution unit may return this descriptor from
-/// [`ExecutionUnit::standard_state_schema`](crate::task::ExecutionUnit::standard_state_schema)
+/// `StateSimulation::standard_state_schema`
 /// when its ordinary state layout is fixed by a linked dependency. StudyPlan
 /// validates and caches the borrowed document during preflight. The provider
 /// performs no filesystem IO and retains no project or runtime state.

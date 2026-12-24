@@ -49,7 +49,7 @@ pub enum StudyError {
 
     /// Compiled execution-unit registrations are invalid or ambiguous.
     #[error("invalid compiled execution-unit registration: {reason}")]
-    InvalidExecutionUnitRegistration {
+    InvalidWorkloadRegistration {
         /// Stable explanation of the invalid or duplicate registration.
         reason: String,
     },
@@ -154,7 +154,7 @@ pub enum StudyError {
 
 impl From<ExecutionUnitCatalogError> for StudyError {
     fn from(source: ExecutionUnitCatalogError) -> Self {
-        Self::InvalidExecutionUnitRegistration {
+        Self::InvalidWorkloadRegistration {
             reason: source.to_string(),
         }
     }

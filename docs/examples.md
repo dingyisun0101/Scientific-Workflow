@@ -1,5 +1,6 @@
 # Examples
 
+- [Oscillator](../examples/oscillator/README.md) runs a typed preparation and a trajectory with native, staged-only and mixed builds.
 - [Standalone study](../examples/standalone_study/README.md): a minimal linked model,
   split configuration, headless execution, and remote-capable recording.
 - [Dependency pipeline](../examples/dependency_pipeline/README.md): preparation,

@@ -1381,7 +1381,7 @@ dependencies = [
 
 [[package]]
 name = "scientific-workflow"
-version = "0.19.0"
+version = "0.20.0"
 dependencies = [
  "crossterm",
  "erased-serde",
@@ -1392,19 +1392,18 @@ dependencies = [
  "pyo3",
  "rayon",
  "reqwest",
- "scientific-workflow-macros 0.2.3",
+ "scientific-workflow-macros 0.3.0 (registry+https://github.com/rust-lang/crates.io-index)",
  "serde",
  "serde_json",
  "sha2",
+ "staged-compute",
  "thiserror",
  "time",
 ]
 
 [[package]]
 name = "scientific-workflow-macros"
-version = "0.2.3"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "3873ddfdd9aef10a391978fe89732da421f937f51be3be4b3184afd715b31bed"
+version = "0.3.0"
 dependencies = [
  "proc-macro2",
  "quote",
@@ -1414,6 +1413,8 @@ dependencies = [
 [[package]]
 name = "scientific-workflow-macros"
 version = "0.3.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "7b66c1f812572c426e1365afbdd9b388fd7d7d612d122d00d3c1dcca77e4393e"
 dependencies = [
  "proc-macro2",
  "quote",
@@ -1603,6 +1604,15 @@ name = "stable_deref_trait"
 version = "1.2.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "6ce2be8dc25455e1f91df71bfa12ad37d7af1092ae736f3a6cd0e37bc7810596"
+
+[[package]]
+name = "staged-compute"
+version = "0.3.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "0c8391a5f09d742b56ed5969a7ed2063dcc75fd65ca413e32e93abaf0fd52561"
+dependencies = [
+ "rayon",
+]
 
 [[package]]
 name = "subtle"
@@ -2111,6 +2121,14 @@ checksum = "589f6da84c646204747d1270a2a5661ea66ed1cced2631d546fdfb155959f9ec"
 
 [[package]]
 name = "workflow-dependency-pipeline"
+version = "0.1.0"
+dependencies = [
+ "scientific-workflow",
+ "serde",
+]
+
+[[package]]
+name = "workflow-oscillator"
 version = "0.1.0"
 dependencies = [
  "scientific-workflow",

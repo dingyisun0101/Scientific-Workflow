@@ -5,7 +5,9 @@
 | scientific_workflow | run, check, start, RunHandle, WorkflowError; open_run, reproduction and seal facades; ordinary unit types |
 | study | immutable StudyPlan and borrowed plan summaries |
 | campaign | CampaignPlan load/check and ordered intent |
-| task | ExecutionUnit, InitializationContext, TaskContext and typed dependencies |
+| task | Calculation, CalculationStep, InitializationContext, TaskContext and typed dependencies |
+| native | Native registration, StateSimulation and member views |
+| staged | Context, Prepared, ManagedRun and the selected compute API |
 | simulation | Deferred Simulation, RunningSimulation, and automatic task adaptation |
 | state / observation | canonical model state, schemas, member views and observation meaning |
 | persistence | verified recording readers and payload decoders |
@@ -21,4 +23,4 @@ Public and crate-private peer exports pass through owning roots; implementation
 children are private. Scientific applications should not depend on internal paths.
 The Python native bridge consumes the same public artifact SDK.
 
-All rows belong to `scientific-workflow`; see the [Cargo feature matrix](../migration-0.18.md). CLI and dashboard are feature-selected binaries in that package.
+All rows belong to `scientific-workflow`; see the [Cargo feature matrix](../workload-architecture.md). CLI and dashboard are feature-selected binaries in that package.

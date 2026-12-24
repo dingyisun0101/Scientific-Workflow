@@ -1,0 +1,32 @@
+# Staged adapter
+
+## Basic API
+
+Enable `staged-suite` and use `#[simulation("key", staged)]` or
+`#[calculation("key", staged)]`. The registration stays in Rust. The
+study and parameter declarations are independent of the adapter.
+Use `staged::compute` for the exact linked compute types.
+
+## Advanced API
+
+`Context::new` shares a CPU pool across member factories. Use
+`Context::with_gpu` after initializing an admitted GPU provider.
+`prepare` validates placement and returns a guarded `Prepared` plan.
+`start` produces a `ManagedRun`. Each step increments the iteration by one.
+For custom clocks or ensemble coordination, manage several runs from one
+context. Use `run()` for custom observations and explicit checkpoints.
+A fresh run can `resume` from a compatible imported checkpoint.
+The plan returned by `plan()` retains its grant. Custom calls directly on
+the raw plan have no managed run counters.
+
+## Example
+
+See the [oscillator implementation](../../../examples/oscillator/src/main.rs).
+The model binds its two typed measurements once and opts into blocks of at
+most 64 steps. The next observation may shorten a block.
+
+## Not API
+
+The reporting ledger, grant internals and task execution ports are private.
+A model must join device operations before returning. Workflow does not
+provide GPU drivers, numerical algorithms or a global compute context.

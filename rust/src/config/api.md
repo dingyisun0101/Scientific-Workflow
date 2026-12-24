@@ -1,10 +1,10 @@
-# Config API — Rust 0.19.0
+# Config API — Rust 0.20.0
 
 Strict authored JSON parsing, immutable snapshots, expansion and environment resolution.
 
 ## Basic API
 
-Required study schema 2 plus runtime.json and parameters.json. Operational policy is separate; task/phase-local controls remain with their declarations.
+Required study schema 3 plus runtime.json and parameters.json. Operational policy is separate; task/phase-local controls remain with their declarations.
 
 ## Advanced API
 
@@ -20,5 +20,5 @@ let report = scientific_workflow::check(std::path::Path::new("/study"))?;
 
 Scientific preflight, execution, output allocation and storage publication. Implementation children are private. Public and crate-private peer
 contracts are exposed only through the owning root. See the repository's
-[API map](https://github.com/dingyisun0101/Scientific-Workflow/blob/main/docs/reference/rust-api.md)
+[API map](https://github.com/dingyisun0101/Scientific-Workflow/blob/v0.20.0/docs/reference/rust-api.md)
 and breaking migration for complete integration requirements.

@@ -1,4 +1,4 @@
-# Persistence API — Rust 0.19.0
+# Persistence API — Rust 0.20.0
 
 Automatic member recordings, task input snapshots, receipts and verified reconstruction.
 
@@ -8,7 +8,7 @@ StoredStateSeriesReader and JsonPayloadDecoderRegistry read completed recordings
 
 ## Advanced API
 
-StoredStateSeriesReader::from_artifacts reads an ArtifactSet. recording_directory() is Option<&Path>; remote streams have no local directory. Readers support recording v7/v8 and validate chunk checksums/order, schema, decoders and lifecycle. Runtime commits task-result v3 after destination verification.
+StoredStateSeriesReader::from_artifacts reads an ArtifactSet. recording_directory() is Option<&Path>; remote streams have no local directory. Readers support recording v7/v8 and validate chunk checksums/order, schema, decoders and lifecycle. Runtime commits task-result v4 after destination verification.
 
 Recording staging uses the existing queue capacity as both the framed-record
 limit and aggregate in-memory staging budget. Every serializer write is checked
@@ -31,5 +31,5 @@ let reader = scientific_workflow::persistence::StoredStateSeriesReader::from_art
 
 Observation meaning, arbitrary scientific evolution, configuration parsing and provider transport. Implementation children are private. Public and crate-private peer
 contracts are exposed only through the owning root. See the repository's
-[API map](https://github.com/dingyisun0101/Scientific-Workflow/blob/main/docs/reference/rust-api.md)
+[API map](https://github.com/dingyisun0101/Scientific-Workflow/blob/v0.20.0/docs/reference/rust-api.md)
 and breaking migration for complete integration requirements.

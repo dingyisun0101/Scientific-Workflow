@@ -1,32 +1,23 @@
 # Task API
 
-This guide documents the `scientific-workflow` 0.19.0 subsystem contract.
-
-Task owns Workflow's uniform scientific execution boundary. A configured
-scientific task selects one registered `ExecutionUnit`, one resolved constants
-value, and one resolved state schema. The schema is either explicitly named by
-the project or supplied by the unit's standard upstream provider. The unit may be a standalone member or an
-ensemble; Runtime and Study never branch on that distinction.
-
-```text
-Task -> ExecutionUnit -> MemberView[0..N] -> one SystemState per member
-```
-
-An execution unit owns one lifecycle and one coordinated `step`. Its members
-retain independent identities, completion predicates, targets, observations,
-recordings, and final results. Every member in one unit uses the task's selected
-schema, but each owns a distinct state instance. Initial inspection rejects
-duplicate state addresses before beginning any member recording.
+For the schema 3 upgrade, follow the [workload architecture and migration contract](../../../docs/workload-architecture.md).
 
 ## Basic API
 
-### `ExecutionUnit`
+Register `Calculation` or `Simulation` with the matching attribute and study
+selector. The [authoring guide](../../../docs/guide/5-scientific-models.md)
+covers both forms. Native state-backed simulations may implement
+`StateSimulation` under the same `#[simulation]` registration.
+All forms share admission, cancellation and receipt publication.
+The rest of this section describes that state-backed interface.
 
-Canonical path: `scientific_workflow::ExecutionUnit`. This public
+### `StateSimulation`
+
+Canonical path: `scientific_workflow::StateSimulation`. This public
 `Send + Sized + 'static` trait is implemented by application scientific
-workloads. A single-member execution unit implements it with
+workloads. Native registration requires a transferable implementation. A single-member execution unit implements it with
 `member_count() == 1`; a member is the stateful result exposed by that unit, not
-the trait implementor itself. An ensemble also implements `ExecutionUnit`
+the trait implementor itself. An ensemble also implements `StateSimulation`
 directly, reports several members, and keeps its shared inputs, batching,
 synchronization, and internal parallelism private.
 
@@ -150,7 +141,7 @@ initialized unit. It implements `Error + Send + Sync`, so `?` converts it into
 ### `MemberView<'a>`
 
 Canonical path: `scientific_workflow::MemberView`. This public,
-copyable borrowed descriptor exposes one member owned by an `ExecutionUnit`.
+copyable borrowed descriptor exposes one member owned by a `StateSimulation`.
 It owns nothing and cannot outlive the unit borrow.
 
 - `MemberView::new(identity, state, completion, target_iteration)` accepts
@@ -196,17 +187,17 @@ constants and the execution unit itself do not need to be `Sync`.
 
 ### Registration attributes
 
-`#[scientific_workflow::execution_unit("key")]` registers the attributed
-`ExecutionUnit` implementation under one nonempty, whitespace-exact manifest
+`#[scientific_workflow::simulation("key")]` registers the attributed
+`StateSimulation` implementation under one nonempty, whitespace-exact manifest
 key. The attribute creates inventory metadata only: it does not
 wrap the implementation, create state, generate accessors, or change stepping.
 
-The `execution_unit` field in `wf_configs/study.json` selects this stable registration
+The `simulation` field in `wf_configs/study.json` selects this stable registration
 key and the same top-level key in `wf_configs/parameters.json`. The field name is
 retained as the scientific workload key even when the implementation is an
 ensemble; upstream compilation and Runtime remain cardinality-agnostic.
 
-The documentation-hidden `ExecutionUnitRegistration` is public solely through
+The documentation-hidden `WorkloadRegistration` is public solely through
 the macro-support namespace because procedural-macro expansion occurs in
 downstream crates. Constructing it directly is unsupported.
 
@@ -285,8 +276,8 @@ struct Counter {
     target: u64,
 }
 
-#[scientific_workflow::execution_unit("counter")]
-impl ExecutionUnit for Counter {
+#[scientific_workflow::simulation("counter")]
+impl StateSimulation for Counter {
     type Constants = Constants;
 
     fn standard_state_schema() -> Option<scientific_workflow::state::StateSchemaProvider> {
@@ -332,8 +323,8 @@ shared or parallel member advancement inside `step`. No caller changes.
 
 ## Not API
 
-`ExecutionUnitCatalog`, `ExecutionUnitRegistration` construction, `Task`, `TaskKind`,
-`ExecutionUnitDefinition`, `ProgramDefinition`, `TaskDefinition`,
+`ExecutionUnitCatalog`, `WorkloadRegistration` construction, `Task`, `TaskKind`,
+`SimulationDefinition`, `ProgramDefinition`, `TaskDefinition`,
 `TaskExecutionHost`, program invocation views, contract-error types, and all
 registration inventory details are private mechanisms. Their names, layouts,
 and call ordering are not stable downstream APIs.
@@ -373,7 +364,7 @@ errors return no partial result. They create no files, change no working directo
 and perform no environment activation or cancellation. There is no ProgramContext.
 
 Runtime parks execution units at private safe boundaries around initialization
-and between complete steps. ExecutionUnit's public contract is unchanged. Task
+and between complete steps. StateSimulation's public contract is unchanged. Task
 publishes its dependency/project accessors through the public `task` module;
 existing crate-root unit-authoring exports remain supported aliases.
 
@@ -393,7 +384,7 @@ ArtifactSet readers/materializations share the public verified storage SDK.
 For independently usable numerical models, prefer the
 [Simulation contract](simulation/api.md) and `#[simulation("model-name")]`.
 Workflow generates the ordinary execution bridge from deferred construction,
-bounded scientific advancement, and named observations. The advanced ExecutionUnit
+bounded scientific advancement, and named observations. The advanced StateSimulation
 contract above supplies ensembles and other custom coordination.
 
 
@@ -416,5 +407,5 @@ identities, implementation version and any fallback once. Conflicting facts are
 rejected. These facts accompany initial/final/failure compute provenance, outside
 scientific stepping. They report runtime eligibility, not per-kernel placement.
 
-Workflow defines admission ports and operational parsing. It has no numerical,
-staged or CubeCL dependency and never moves numerical buffers itself.
+Workflow defines admission ports and operational parsing. The shared driver is backend-independent.
+Only the optional staged adapter links staged-compute.

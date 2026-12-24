@@ -9,7 +9,7 @@ const RADIUS_FIELD: &str = "radius";
 
 /// Domain model for one generated parameter-sweep task.
 ///
-/// `HopfModel` is application terminology: implementing `ExecutionUnit` below
+/// `HopfModel` is application terminology: implementing `StateSimulation` below
 /// makes this model a unit that Workflow can validate, initialize, and run.
 /// The evolving fields live in Workflow's dynamic `SystemState`; the model
 /// stores only the coefficients needed to advance them. This deliberately
@@ -22,7 +22,7 @@ pub(crate) struct HopfModel {
 // REQUIRED: Workflow uses Serde deserialization to match every property in an
 // expanded `parameters.json["attractor"]` object to these Rust field names.
 // Do not remove `Deserialize`; without it, this type cannot be the model's
-// `ExecutionUnit::Constants`. `deny_unknown_fields` also makes stale or
+// `StateSimulation::Constants`. `deny_unknown_fields` also makes stale or
 // misspelled parameter keys fail during StudyPlan preflight.
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -49,8 +49,8 @@ impl HopfModel {
 
 // This attribute only links the ordinary Rust implementation to the stable
 // `attractor` manifest key. HopfModel itself owns and exposes its member state.
-#[scientific_workflow::execution_unit("attractor")]
-impl ExecutionUnit for HopfModel {
+#[scientific_workflow::simulation("attractor")]
+impl StateSimulation for HopfModel {
     type Constants = AttractorConstants;
 
     /// Validates this model's task and declares what Workflow must record.
@@ -123,7 +123,7 @@ impl ExecutionUnit for HopfModel {
     ///
     /// Workflow uses this value to enumerate member views and metadata. A
     /// standalone Hopf model always has exactly one member; an ensemble could
-    /// expose several while implementing the same `ExecutionUnit` contract.
+    /// expose several while implementing the same `StateSimulation` contract.
     fn member_count(&self) -> usize {
         1
     }

@@ -13,7 +13,7 @@ use crate::persistence::{
 
 type Error = Box<dyn std::error::Error + Send + Sync>;
 type Result<T> = std::result::Result<T, Error>;
-const FORMAT: &str = "scientific-workflow-task-result.v3";
+const FORMAT: &str = "scientific-workflow-task-result.v4";
 const RECEIPT: &str = "workflow-result.json";
 
 #[derive(Clone, Deserialize, Serialize)]
@@ -199,7 +199,14 @@ fn validate_result(
             let identity = member["identity"]
                 .as_str()
                 .ok_or_else(|| invalid("missing member identity"))?;
-            if !identities.insert(identity) || member["final_iteration"].as_u64().is_none() {
+            if identity.trim().is_empty()
+                || !identities.insert(identity)
+                || if kind == "calculation" {
+                    member.get("final_iteration").is_some()
+                } else {
+                    member["final_iteration"].as_u64().is_none()
+                }
+            {
                 return Err(invalid("invalid member identity or final iteration"));
             }
             let directory: PathBuf = serde_json::from_value(member["output_directory"].clone())?;
@@ -209,6 +216,24 @@ fn validate_result(
                 || !canonical.starts_with(fs::canonicalize(&result.output_directory)?)
             {
                 return Err(invalid("member recording escapes its task directory"));
+            }
+            if kind == "calculation" {
+                let path = directory.join("result.json");
+                let envelope = document(&path)?;
+                if !result.outputs.iter().any(|(key, (digest, _))| {
+                    crate::workspace::relocate(key) == path && member["sha256"] == *digest
+                }) || envelope["format"] != crate::persistence::RESULT_FORMAT
+                    || envelope["task"] != expected.identity
+                    || envelope["index"] != index
+                    || envelope["workload"] != unit
+                    || envelope["member"] != identity
+                    || envelope.get("value").is_none()
+                    || envelope.get("compute").is_none()
+                    || envelope.get("seeds").is_none()
+                {
+                    return Err(invalid("invalid calculation result or provenance"));
+                }
+                continue;
             }
             let reader = StoredStateSeriesReader::open_completed_recording(
                 &directory,

@@ -1,4 +1,4 @@
-# Protocol API — Rust 0.19.0
+# Protocol API — Rust 0.20.0
 
 ## Basic API
 
@@ -9,7 +9,7 @@ RunId, Outcome, Status, Event, Request, Response and Command for socket wire v1.
 
 Bounded read_frame/write_frame implement four-byte big-endian JSON framing.
 The protocol feature has no dependency on execution, storage or Python. The
-normative contract is [socket.md](https://github.com/dingyisun0101/Scientific-Workflow/blob/main/protocol/socket.md).
+normative contract is [socket.md](https://github.com/dingyisun0101/Scientific-Workflow/blob/v0.20.0/protocol/socket.md).
 
 ## Example
 

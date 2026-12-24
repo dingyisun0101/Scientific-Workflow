@@ -8,6 +8,8 @@
 //! captured logs, launcher provenance, and an artifact directory. The module
 //! root exposes verified state-recording readers, never write-session construction.
 
+mod calculation;
+pub(crate) use calculation::{CalculationResult, RESULT_FORMAT};
 mod fs;
 mod inputs;
 mod local;

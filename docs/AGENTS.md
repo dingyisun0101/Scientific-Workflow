@@ -1,8 +1,10 @@
 # Instructions for application agents
 
+For the schema 3 upgrade, follow the [workload architecture and migration contract](workload-architecture.md).
+
 Read this file before creating, configuring, running, analyzing, or migrating a
 Workflow application. Framework maintainers also read [../AGENTS.md](../AGENTS.md).
-Current contracts are Rust 0.19.0 / Python 0.7.2; follow [migration.md](migration.md)
+Current contracts are Rust 0.20.0 / Python 0.8.0; follow [migration.md](migration.md)
 for the fully breaking upgrade.
 
 ## Scientific ownership
@@ -16,14 +18,14 @@ Physics in Parallel owns numerical behavior; Workflow owns orchestration.
 
 ## Authoring
 
-Use required study.json schema 2, runtime.json, and parameters.json under
+Use required study.json schema 3, runtime.json, and parameters.json under
 wf_configs/. Science/graph/seeds/replicate count belong in study; global operations
 in runtime; resolved values/sweeps in parameters. Task/phase-specific resources,
 environments, concurrency, and timeout remain local to their declaration.
 Unknown fields and duplicate keys are errors. Use strict typed constants.
-Register ordinary deferred models with `#[simulation]`
-and call the root `run(&Path)` facade. Use `#[execution_unit]` for advanced
-ensembles/custom coordination.
+Register a calculation with `#[calculation]` or a simulation with `#[simulation]`.
+Use the second argument `staged` for a staged implementation and keep the
+same study selector and parameter key. Use the root `run(&Path)` facade.
 Do not construct schedulers, persistence writers, output ordinals, or dashboards.
 
 ## Execution and evidence
@@ -68,10 +70,10 @@ requiring the user's authorization.
 Validate capture with the deployment's actual interpreter layout. A venv-only
 check does not establish that a global-prefix Python installation is reproducible.
 
-Use the macro helper selected by Workflow 0.19.
-NPY conversion requires
+Use the macro helper selected by the same locked Workflow revision; do not mix
+development model APIs with the published release. NPY conversion requires
 NumPy 2.5.5+ and threadpoolctl 3.8+; source builds
-use Maturin 1.16+. Install the coordinated Python 0.7 companion, including its native extension. Dependency qualification is recorded in
+use Maturin 1.16+. Install the coordinated Python 0.8 companion, including its native extension. Dependency qualification is recorded in
 [../upstream.md](../upstream.md).
 
 ## Feature-selected package and progress
@@ -95,18 +97,18 @@ explicit task threads. Native studies must fit visible CPU capacity. No Workflow
 Rayon pool or GPU token accompanies this requirement. Avoid global Rayon calls
 from these units; nested parallel work must share the same admitted backend grant.
 
-Backend-managed CPU ExecutionUnits declare `COMPUTE = ComputeRequirement::BackendManaged`.
+Whole-process backend-managed workloads declare `COMPUTE = ComputeRequirement::BackendManaged`.
 The study and any isolated task budget must cover the whole process-visible CPU
 set. Clone `InitializationContext::cpu_allocation()` into the backend resource
 owner; synchronize work before returning from initialize/step. Workflow owns
 admission, cancellation and recording, while the backend owns numerical workers.
 No CubeCL or staged dependency belongs in Workflow's runtime or client contracts.
 
-On the simulation-authoring test branch, prefer `#[simulation("model-name")]`
+Use `#[simulation("model-name")]`
 for a deferred numerical model. Implement the public Simulation/RunningSimulation
 contracts beside the independent numerical API; see
 [the contract](../rust/src/task/simulation/api.md). Put `simulation`, `run_until`,
 and `record` in the study task, and scientific values in its parameters section.
 Use model-owned observable names. Do not create an authoritative host state mirror
 or initialize numerical state during effect-free model definition/preflight.
-Advanced ExecutionUnit remains appropriate for ensembles and custom coordination.
+Advanced StateSimulation remains appropriate for ensembles and custom coordination.

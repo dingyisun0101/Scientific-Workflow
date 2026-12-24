@@ -1,6 +1,6 @@
 # standalone_study
 
-A minimal registered counter ExecutionUnit with a project-owned state schema.
+A minimal registered counter StateSimulation with a project-owned state schema.
 
 Build from the repository root and run the linked application:
 

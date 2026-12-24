@@ -1,5 +1,16 @@
 # Changelog
 
+## Rust 0.20.0 / Python 0.8.0
+
+- Use `#[calculation]` for typed results and `#[simulation]` for trajectories.
+  The 0.3.0 macro helper supports both native and staged registration.
+- Enable `staged-suite` to add the optional staged-compute 0.3.1 adapter.
+  Reservations follow the final resource owner. Native support remains the default.
+- Upgrade studies to schema 3 and use new task receipts v4. Historical recordings
+  v7/v8 and NPY v3 remain readable. See the [migration guide](docs/migration.md).
+- Use the matching Python companion for verified calculation and series reads.
+  The [oscillator](examples/oscillator/README.md) runs in all three build modes.
+
 ## Rust 0.19.0
 
 - Register deferred simulations with scientific-workflow-macros 0.2.3 and configure their observation schedules in studies.

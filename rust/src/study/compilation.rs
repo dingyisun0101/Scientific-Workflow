@@ -122,51 +122,62 @@ pub(crate) fn compile(
                             });
                         }
                     }
-                    let (state, schema) = if let Some(state) = state {
-                        let schema = schemas
-                            .get(state.as_ref())
-                            .expect("config validated every explicit execution-unit state");
-                        (state.clone(), schema.clone())
+                    let task = if let Some(task) =
+                        registration.validate(parameters).map_err(|error| {
+                            StudyError::execution_unit_preflight(
+                                phase.name(),
+                                parameters.execution_unit(),
+                                parameters.ordinal(),
+                                error,
+                            )
+                        })? {
+                        task
                     } else {
-                        let provider = registration.standard_state_schema().ok_or_else(|| {
-                            StudyError::MissingStateSchema {
-                                phase: phase.name().to_owned(),
-                                execution_unit: parameters.execution_unit().to_owned(),
-                            }
-                        })?;
-                        let id = provider.id();
-                        if id.is_empty() || id.trim() != id {
-                            return Err(StudyError::InvalidStateSchemaProvider {
+                        let (state, schema) = if let Some(state) = state {
+                            let schema = schemas
+                                .get(state.as_ref())
+                                .expect("config validated every explicit execution-unit state");
+                            (state.clone(), schema.clone())
+                        } else {
+                            let provider =
+                                registration.standard_state_schema().ok_or_else(|| {
+                                    StudyError::MissingStateSchema {
+                                        phase: phase.name().to_owned(),
+                                        execution_unit: parameters.execution_unit().to_owned(),
+                                    }
+                                })?;
+                            let id = provider.id();
+                            if id.is_empty() || id.trim() != id {
+                                return Err(StudyError::InvalidStateSchemaProvider {
                                 provider: id.to_owned(),
                                 reason: "provider ID must be nonempty and contain no surrounding whitespace"
                                     .to_owned(),
                             });
-                        }
-                        let schema = if let Some((document, schema)) = provided_schemas.get(id) {
-                            if *document != provider.document() {
-                                return Err(StudyError::InvalidStateSchemaProvider {
-                                    provider: id.to_owned(),
-                                    reason:
-                                        "the same provider ID supplied different JSON documents"
-                                            .to_owned(),
-                                });
                             }
-                            schema.clone()
-                        } else {
-                            let schema =
-                                provider
-                                    .resolve()
-                                    .map_err(|source| StudyError::ProvidedState {
+                            let schema = if let Some((document, schema)) = provided_schemas.get(id)
+                            {
+                                if *document != provider.document() {
+                                    return Err(StudyError::InvalidStateSchemaProvider {
+                                        provider: id.to_owned(),
+                                        reason:
+                                            "the same provider ID supplied different JSON documents"
+                                                .to_owned(),
+                                    });
+                                }
+                                schema.clone()
+                            } else {
+                                let schema = provider.resolve().map_err(|source| {
+                                    StudyError::ProvidedState {
                                         provider: id.to_owned(),
                                         source,
-                                    })?;
-                            provided_schemas.insert(id, (provider.document(), schema.clone()));
-                            schema
+                                    }
+                                })?;
+                                provided_schemas.insert(id, (provider.document(), schema.clone()));
+                                schema
+                            };
+                            (id.into(), schema)
                         };
-                        (id.into(), schema)
-                    };
-                    let observation_plan =
-                        registration
+                        let observation_plan = registration
                             .preflight(parameters, &schema)
                             .map_err(|source| {
                                 StudyError::execution_unit_preflight(
@@ -176,6 +187,8 @@ pub(crate) fn compile(
                                     source,
                                 )
                             })?;
+                        registration.make_task(parameters.clone(), state, schema, observation_plan)
+                    };
                     (
                         format!(
                             "{}-{:06}",
@@ -183,7 +196,7 @@ pub(crate) fn compile(
                             parameters.ordinal()
                         ),
                         format!("{} #{}", parameters.execution_unit(), parameters.ordinal()),
-                        registration.make_task(parameters.clone(), state, schema, observation_plan),
+                        task,
                         resolved_threads,
                     )
                 }

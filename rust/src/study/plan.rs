@@ -447,9 +447,21 @@ impl<'a> TaskPlanSummary<'a> {
     /// Returns the workload-specific immutable planning facts.
     pub fn kind(self) -> PlannedTaskKind<'a> {
         if let Some(provenance) = self.task.execution_unit_provenance() {
-            PlannedTaskKind::ExecutionUnit {
+            let Some(state) = provenance.state() else {
+                return PlannedTaskKind::Calculation {
+                    workload: provenance.execution_unit(),
+                    parameter_ordinal: provenance.parameter_ordinal(),
+                    parameter_source: provenance.parameter_source(),
+                    threads: self.task.threads,
+                    adapter: provenance.adapter(),
+                    placement: provenance.placement(),
+                };
+            };
+            PlannedTaskKind::Simulation {
+                adapter: provenance.adapter(),
+                placement: provenance.placement(),
                 execution_unit: provenance.execution_unit(),
-                state: provenance.state(),
+                state,
                 parameter_ordinal: provenance.parameter_ordinal(),
                 parameter_source: provenance.parameter_source(),
                 threads: self.task.threads,
@@ -478,8 +490,27 @@ impl<'a> TaskPlanSummary<'a> {
 /// Workload-specific facts for one task in a [`PlanSummary`].
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum PlannedTaskKind<'a> {
-    /// A linked Rust execution-unit invocation.
-    ExecutionUnit {
+    /// A linked calculation with no recording schema.
+    Calculation {
+        /// Stable registration key.
+        workload: &'a str,
+        /// Selected numerical adapter.
+        adapter: &'static str,
+        /// Authored placement policy.
+        placement: crate::Placement,
+        /// Zero-based expanded parameter ordinal.
+        parameter_ordinal: u64,
+        /// Source of scientific inputs.
+        parameter_source: &'a Path,
+        /// Fixed grant, where applicable.
+        threads: Option<usize>,
+    },
+    /// A linked simulation with recorded scientific coordinates.
+    Simulation {
+        /// Selected numerical adapter.
+        adapter: &'static str,
+        /// Authored placement policy.
+        placement: crate::Placement,
         /// Stable linked registration key.
         execution_unit: &'a str,
         /// Selected project-state key or standard-provider ID.

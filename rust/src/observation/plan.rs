@@ -130,6 +130,7 @@ fn normalize_unit(
 /// An observation plan validated against one immutable state schema.
 #[derive(Clone, Debug)]
 pub(crate) struct BoundObservationPlan {
+    projected: bool,
     schema: SystemStateSchema,
     streams: Box<[BoundObservationStream]>,
     iteration_unit: Option<Box<str>>,
@@ -150,10 +151,35 @@ impl BoundObservationPlan {
             .collect::<Result<Vec<_>, _>>()?;
         Ok(Self {
             schema: schema.clone(),
+            projected: false,
             streams: streams.into_boxed_slice(),
             iteration_unit: plan.iteration_unit,
             physical_time_unit: plan.physical_time_unit,
         })
+    }
+
+    /// A deferred simulation has one stream per named observable. The adapter
+    /// has already selected and validated the values at this boundary.
+    pub(crate) fn projected(mut self) -> Self {
+        self.projected = true;
+        self
+    }
+
+    pub(crate) fn selected(
+        &self,
+        state: &crate::state::SystemState,
+        index: usize,
+        initial: bool,
+        terminal: bool,
+    ) -> bool {
+        let stream = &self.streams[index];
+        if self.projected {
+            state
+                .contains_payload(stream.name())
+                .expect("bound projection field")
+        } else {
+            stream.due(state.time().iteration(), initial, terminal)
+        }
     }
 
     /// Returns the state schema against which this descriptor was validated.

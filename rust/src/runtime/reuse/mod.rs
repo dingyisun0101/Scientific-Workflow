@@ -100,7 +100,7 @@ pub(super) fn prepare(study: &StudyPlan) -> Result<ReusedPhases, RuntimeError> {
                     executable: task.program_path(),
                     python_script: task.python_script(),
                     constants: provenance.as_ref().map(|p| p.constants()),
-                    state: provenance.as_ref().map(|p| p.state()),
+                    state: provenance.as_ref().and_then(|p| p.state()),
                     parameter_ordinal: provenance.as_ref().map(|p| p.parameter_ordinal()),
                     parameters,
                     python_environment: task.program_declaration().map(|p| p.environment()),
@@ -183,6 +183,10 @@ pub(super) fn persist_task(
 #[derive(Deserialize)]
 #[serde(tag = "kind", rename_all = "snake_case")]
 enum StoredWorkload {
+    Calculation {
+        execution_unit: Box<str>,
+        members: Box<[super::summary::CalculationMember]>,
+    },
     ExecutionUnit {
         execution_unit: Box<str>,
         members: Vec<StoredMember>,
@@ -211,6 +215,13 @@ struct StoredMember {
 impl From<StoredWorkload> for TaskRunKind {
     fn from(value: StoredWorkload) -> Self {
         match value {
+            StoredWorkload::Calculation {
+                execution_unit,
+                members,
+            } => Self::Calculation {
+                execution_unit,
+                members,
+            },
             StoredWorkload::ExecutionUnit {
                 execution_unit,
                 members,
@@ -276,7 +287,7 @@ pub(super) fn recover_task(
         executable: task.program_path(),
         python_script: task.python_script(),
         constants: provenance.as_ref().map(|p| p.constants()),
-        state: provenance.as_ref().map(|p| p.state()),
+        state: provenance.as_ref().and_then(|p| p.state()),
         parameter_ordinal: provenance.as_ref().map(|p| p.parameter_ordinal()),
         parameters,
         kind: if task.is_npy() {

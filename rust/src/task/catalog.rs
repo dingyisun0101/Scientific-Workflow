@@ -9,59 +9,170 @@ use crate::observation::BoundObservationPlan;
 use crate::state::{StateSchemaProvider, SystemStateSchema};
 
 use super::definition::Task;
-use super::unit::ExecutionUnit;
+use super::execution::LiveSimulation;
+use super::unit::StateSimulation;
 use super::{ComputeRequirement, TaskResult};
 
 /// One immutable association between a manifest execution-unit key and compiled Rust behavior.
 #[derive(Clone, Copy)]
-pub struct ExecutionUnitRegistration {
+pub struct WorkloadRegistration {
     key: &'static str,
-    make_task: fn(
-        ResolvedExecutionUnitParameters,
-        Box<str>,
-        SystemStateSchema,
-        BoundObservationPlan,
-    ) -> Task,
-    preflight: fn(
-        &ResolvedExecutionUnitParameters,
-        &SystemStateSchema,
-    ) -> TaskResult<BoundObservationPlan>,
-    standard_state_schema: fn() -> Option<StateSchemaProvider>,
+    binding: Binding,
+    task_local: bool,
     thread_count_invariant: bool,
     compute: ComputeRequirement,
 }
 
-impl ExecutionUnitRegistration {
-    /// Creates a registration for `U` without initializing it or reading files.
-    ///
-    /// This constructor is public only because the downstream expansion of
-    /// `#[scientific_workflow::execution_unit("key")]` must name it.
-    /// Applications must use that attribute rather than construct registration
-    /// metadata directly.
-    pub const fn new<U>(key: &'static str) -> Self
-    where
-        U: ExecutionUnit,
-    {
+type MakeSimulation =
+    fn(ResolvedExecutionUnitParameters, Box<str>, SystemStateSchema, BoundObservationPlan) -> Task;
+#[derive(Clone, Copy)]
+enum Binding {
+    Simulation {
+        make_task: MakeSimulation,
+        preflight: fn(
+            &ResolvedExecutionUnitParameters,
+            &SystemStateSchema,
+        ) -> TaskResult<BoundObservationPlan>,
+        standard_state_schema: fn() -> Option<StateSchemaProvider>,
+    },
+    Calculation {
+        make: fn(ResolvedExecutionUnitParameters) -> Task,
+        validate: fn(&ResolvedExecutionUnitParameters) -> TaskResult,
+    },
+}
+
+impl WorkloadRegistration {
+    /// Registers a native state-backed simulation.
+    pub const fn state<U: StateSimulation + Send>(key: &'static str, _: super::Pool) -> Self {
         Self {
             key,
-            make_task: Task::for_execution_unit::<U>,
-            preflight: preflight_execution_unit::<U>,
-            standard_state_schema: U::standard_state_schema,
-            thread_count_invariant: U::THREAD_COUNT_INVARIANT,
+            task_local: false,
             compute: U::COMPUTE,
+            thread_count_invariant: U::THREAD_COUNT_INVARIANT,
+            binding: Binding::Simulation {
+                make_task: Task::for_execution_unit::<U>,
+                preflight: preflight_execution_unit::<U>,
+                standard_state_schema: U::standard_state_schema,
+            },
         }
     }
 
-    /// Registers a model factory with the generic simulation execution bridge.
-    /// Used only by the public simulation declaration macro.
-    pub const fn simulation<Model: crate::simulation::Simulation>(key: &'static str) -> Self {
+    /// Registers a native deferred simulation.
+    pub const fn simulation<M: crate::simulation::Simulation>(
+        key: &'static str,
+        _: super::Pool,
+    ) -> Self
+    where
+        M::Running: Send,
+    {
+        Self::model::<M>(key, false, |p, state, schema, plan| {
+            Task::for_simulation::<M, super::Pool>(p, state, schema, plan, |host, unit| {
+                host.compute(&mut || unit.step())
+            })
+        })
+    }
+
+    /// Registers a task-local simulation.
+    pub const fn local_simulation<M: crate::simulation::Simulation>(
+        key: &'static str,
+        _: super::Local,
+    ) -> Self {
+        Self::model::<M>(key, true, |p, state, schema, plan| {
+            Task::for_simulation::<M, super::Local>(p, state, schema, plan, |_, unit| unit.step())
+        })
+    }
+
+    const fn model<M: crate::simulation::Simulation>(
+        key: &'static str,
+        task_local: bool,
+        make_task: MakeSimulation,
+    ) -> Self {
         Self {
             key,
-            make_task: Task::for_simulation::<Model>,
-            preflight: crate::simulation::preflight_simulation::<Model>,
-            standard_state_schema: || Some(Model::observation_schema()),
-            thread_count_invariant: Model::THREAD_COUNT_INVARIANT,
-            compute: Model::COMPUTE,
+            task_local,
+            compute: M::COMPUTE,
+            thread_count_invariant: M::THREAD_COUNT_INVARIANT,
+            binding: Binding::Simulation {
+                make_task,
+                preflight: crate::simulation::preflight_simulation::<M>,
+                standard_state_schema: || Some(M::observation_schema()),
+            },
+        }
+    }
+
+    /// Registers a native calculation.
+    pub const fn calculation<C: super::Calculation + Send>(
+        key: &'static str,
+        _: super::Pool,
+    ) -> Self
+    where
+        C::Output: Send,
+    {
+        Self::solve::<C>(key, false, |p| {
+            Task::for_calculation::<C>(p, super::calculation::CalculationDefinition::<C>::native)
+        })
+    }
+
+    /// Registers a task-local calculation.
+    pub const fn local_calculation<C: super::Calculation>(
+        key: &'static str,
+        _: super::Local,
+    ) -> Self {
+        Self::solve::<C>(key, true, |p| {
+            Task::for_calculation::<C>(p, |p| {
+                super::calculation::CalculationDefinition::new(
+                    p,
+                    |_, model: &mut C, context, id| model.poll(context, id),
+                )
+            })
+        })
+    }
+
+    const fn solve<C: super::Calculation>(
+        key: &'static str,
+        task_local: bool,
+        make: fn(ResolvedExecutionUnitParameters) -> Task,
+    ) -> Self {
+        Self {
+            key,
+            task_local,
+            compute: C::COMPUTE,
+            thread_count_invariant: C::THREAD_COUNT_INVARIANT,
+            binding: Binding::Calculation {
+                make,
+                validate: |p| {
+                    C::define(p.decode()?)?;
+                    Ok(())
+                },
+            },
+        }
+    }
+
+    fn adapter(self) -> &'static str {
+        if self.task_local {
+            "staged-suite"
+        } else {
+            "native"
+        }
+    }
+
+    pub(crate) fn validate(
+        self,
+        parameters: &ResolvedExecutionUnitParameters,
+    ) -> TaskResult<Option<Task>> {
+        if self.task_local && self.compute == ComputeRequirement::WorkflowPool {
+            return Err("task-local workloads require backend-managed compute".into());
+        }
+        if !self.task_local || self.compute != ComputeRequirement::BackendManaged {
+            parameters.placement().check(crate::Device::Cpu)?;
+        }
+        match (self.binding, parameters.is_calculation()) {
+            (Binding::Calculation { make, validate }, true) => {
+                validate(parameters)?;
+                Ok(Some(make(parameters.clone()).with_adapter(self.adapter())))
+            }
+            (Binding::Simulation { .. }, false) => Ok(None),
+            _ => Err("registered workload form does not match study selector".into()),
         }
     }
 
@@ -70,23 +181,32 @@ impl ExecutionUnitRegistration {
         parameters: ResolvedExecutionUnitParameters,
         state: Box<str>,
         schema: SystemStateSchema,
-        observation_plan: BoundObservationPlan,
+        plan: BoundObservationPlan,
     ) -> Task {
-        (self.make_task)(parameters, state, schema, observation_plan)
+        let Binding::Simulation { make_task, .. } = self.binding else {
+            unreachable!("validated form")
+        };
+        make_task(parameters, state, schema, plan).with_adapter(self.adapter())
     }
-
     pub(crate) fn preflight(
         self,
         parameters: &ResolvedExecutionUnitParameters,
         schema: &SystemStateSchema,
     ) -> TaskResult<BoundObservationPlan> {
-        (self.preflight)(parameters, schema)
+        let Binding::Simulation { preflight, .. } = self.binding else {
+            return Err("calculation has no recording".into());
+        };
+        preflight(parameters, schema)
     }
-
     pub(crate) fn standard_state_schema(self) -> Option<StateSchemaProvider> {
-        (self.standard_state_schema)()
+        match self.binding {
+            Binding::Simulation {
+                standard_state_schema,
+                ..
+            } => standard_state_schema(),
+            _ => None,
+        }
     }
-
     /// Returns the admission contract selected by the unit type.
     pub(crate) const fn compute_requirement(self) -> ComputeRequirement {
         self.compute
@@ -97,27 +217,23 @@ impl ExecutionUnitRegistration {
     }
 }
 
-inventory::collect!(ExecutionUnitRegistration);
+inventory::collect!(WorkloadRegistration);
 
 /// An immutable, key-sorted collection of compiled execution-unit registrations.
 #[derive(Clone)]
 pub(crate) struct ExecutionUnitCatalog {
-    registrations: BTreeMap<&'static str, ExecutionUnitRegistration>,
+    registrations: BTreeMap<&'static str, WorkloadRegistration>,
 }
 
 impl ExecutionUnitCatalog {
-    /// Discovers every linked `#[execution_unit]` declaration, then validates and sorts it.
+    /// Discovers all linked simulation and calculation declarations, then validates and sorts it.
     pub(crate) fn discovered() -> Result<Self, ExecutionUnitCatalogError> {
-        Self::from_registrations(
-            inventory::iter::<ExecutionUnitRegistration>
-                .into_iter()
-                .copied(),
-        )
+        Self::from_registrations(inventory::iter::<WorkloadRegistration>.into_iter().copied())
     }
 
     /// Applies the discovery validation path to one registration iterator.
     pub(crate) fn from_registrations(
-        registrations: impl IntoIterator<Item = ExecutionUnitRegistration>,
+        registrations: impl IntoIterator<Item = WorkloadRegistration>,
     ) -> Result<Self, ExecutionUnitCatalogError> {
         let mut by_key = BTreeMap::new();
         for registration in registrations {
@@ -133,7 +249,7 @@ impl ExecutionUnitCatalog {
         })
     }
 
-    pub(crate) fn get(&self, key: &str) -> Option<ExecutionUnitRegistration> {
+    pub(crate) fn get(&self, key: &str) -> Option<WorkloadRegistration> {
         self.registrations.get(key).copied()
     }
 }
@@ -182,7 +298,7 @@ fn preflight_execution_unit<U>(
     schema: &SystemStateSchema,
 ) -> TaskResult<BoundObservationPlan>
 where
-    U: ExecutionUnit,
+    U: StateSimulation,
 {
     if parameters.simulation_plan().is_some() {
         return Err("a simulation task requires a registered Simulation implementation".into());

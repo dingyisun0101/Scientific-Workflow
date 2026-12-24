@@ -30,8 +30,24 @@ impl ResolvedExecutionUnitParameters {
                 value,
                 timeout,
                 simulation: None,
+                calculation: false,
+                placement: crate::Placement::Auto,
             }),
         }
+    }
+
+    pub(crate) fn with_workload(mut self, calculation: bool, placement: crate::Placement) -> Self {
+        let inner = Arc::get_mut(&mut self.inner).expect("fresh parameters");
+        inner.calculation = calculation;
+        inner.placement = placement;
+        self
+    }
+
+    pub(crate) fn is_calculation(&self) -> bool {
+        self.inner.calculation
+    }
+    pub(crate) fn placement(&self) -> crate::Placement {
+        self.inner.placement
     }
 
     /// Attaches Config's separately authored simulation run intent.
@@ -114,4 +130,6 @@ struct ResolvedExecutionUnitParametersInner {
     value: Value,
     timeout: Option<std::time::Duration>,
     simulation: Option<super::SimulationPlan>,
+    calculation: bool,
+    placement: crate::Placement,
 }

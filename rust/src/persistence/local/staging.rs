@@ -129,7 +129,7 @@ impl ObservationSink for StagedObservations<'_> {
         if matches!(&self.payloads, Payloads::Memory(_))
             && self.memory_bytes.saturating_add(retained_bytes) > self.limit
         {
-            let mut spool = Spool::create(&self.directory)?;
+            let mut spool = Spool::create(self.directory)?;
             if let Payloads::Memory(previous) = &mut self.payloads {
                 for payload in previous.drain(..) {
                     spool.append(&payload)?;

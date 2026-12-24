@@ -25,8 +25,8 @@ struct CounterUnit {
 
 struct NativeCounterUnit(CounterUnit);
 
-#[scientific_workflow::execution_unit("native-counter")]
-impl ExecutionUnit for NativeCounterUnit {
+#[scientific_workflow::simulation("native-counter")]
+impl StateSimulation for NativeCounterUnit {
     type Constants = CounterConstants;
     const COMPUTE: ComputeRequirement = ComputeRequirement::BackendManagedNativeCpu;
     fn standard_state_schema() -> Option<StateSchemaProvider> {
@@ -63,8 +63,8 @@ struct ConflictingProviderUnit {
     state: SystemState,
 }
 
-#[scientific_workflow::execution_unit("conflicting-provider")]
-impl ExecutionUnit for ConflictingProviderUnit {
+#[scientific_workflow::simulation("conflicting-provider")]
+impl StateSimulation for ConflictingProviderUnit {
     type Constants = CounterConstants;
 
     fn standard_state_schema() -> Option<StateSchemaProvider> {
@@ -104,8 +104,8 @@ impl ExecutionUnit for ConflictingProviderUnit {
     }
 }
 
-#[scientific_workflow::execution_unit("energy")]
-impl ExecutionUnit for EnergyUnit {
+#[scientific_workflow::simulation("energy")]
+impl StateSimulation for EnergyUnit {
     const THREAD_COUNT_INVARIANT: bool = true;
 
     type Constants = EnergyConstants;
@@ -142,8 +142,8 @@ impl ExecutionUnit for EnergyUnit {
     }
 }
 
-#[scientific_workflow::execution_unit("counter")]
-impl ExecutionUnit for CounterUnit {
+#[scientific_workflow::simulation("counter")]
+impl StateSimulation for CounterUnit {
     const THREAD_COUNT_INVARIANT: bool = true;
 
     type Constants = CounterConstants;
@@ -207,7 +207,7 @@ impl Project {
     fn new(study: &str, parameters: &str) -> Self {
         let mut study: serde_json::Value = serde_json::from_str(study).unwrap();
         let root = study.as_object_mut().unwrap();
-        root.entry("workflow_schema").or_insert(2.into());
+        root.entry("workflow_schema").or_insert(3.into());
         root.entry("threads").or_insert(2.into());
         root.entry("compute")
             .or_insert_with(|| serde_json::json!({"mode": "auto"}));
@@ -230,7 +230,7 @@ impl Project {
                     .and_then(serde_json::Value::as_array_mut)
                 {
                     for task in tasks {
-                        if task.get("execution_unit").is_some() && task.get("state").is_none() {
+                        if task.get("simulation").is_some() && task.get("state").is_none() {
                             task.as_object_mut()
                                 .unwrap()
                                 .insert("state".to_owned(), "default".into());
@@ -305,11 +305,11 @@ const STUDY: &str = r#"
   "phases": {
     "measure": {
       "after": ["simulate"],
-      "tasks": [{"execution_unit":"counter"}]
+      "tasks": [{"simulation":"counter"}]
     },
     "simulate": {
       "tasks": [{
-        "execution_unit":"counter"
+        "simulation":"counter"
       }],
       "max_concurrency": 2
     }
@@ -364,7 +364,7 @@ fn study_binds_registered_units_and_infers_plan_facts_without_output() {
     );
 
     let plan = study.plan_summary();
-    assert_eq!(plan.workflow_schema(), 2);
+    assert_eq!(plan.workflow_schema(), 3);
     assert_eq!(plan.compute_mode(), super::PlanComputeMode::Auto);
     assert_eq!(plan.threads(), 2);
     assert_eq!(plan.replicate_count(), 1);
@@ -395,7 +395,7 @@ fn study_binds_registered_units_and_infers_plan_facts_without_output() {
     assert_eq!(task.seed_purpose(), None);
     assert!(matches!(
         task.kind(),
-        super::PlannedTaskKind::ExecutionUnit {
+        super::PlannedTaskKind::Simulation {
             execution_unit: "counter",
             state: "default",
             parameter_ordinal: 0,
@@ -409,11 +409,11 @@ fn study_binds_registered_units_and_infers_plan_facts_without_output() {
 fn omitted_project_state_uses_the_units_standard_provider_and_records_its_identity() {
     let project = Project::new_raw(
         r#"{ "active_phases": [0],
-          "workflow_schema": 2,
+          "workflow_schema": 3,
           "threads": 2,
           "phases": {
             "simulate": {
-              "tasks": [{"execution_unit":"counter"}]
+              "tasks": [{"simulation":"counter"}]
             }
           }
         }"#,
@@ -438,11 +438,11 @@ fn omitted_project_state_uses_the_units_standard_provider_and_records_its_identi
 fn omitted_project_state_without_a_unit_provider_fails_before_output() {
     let project = Project::new_raw(
         r#"{ "active_phases": [0],
-          "workflow_schema": 2,
+          "workflow_schema": 3,
           "threads": 2,
           "phases": {
             "simulate": {
-              "tasks": [{"execution_unit":"energy"}]
+              "tasks": [{"simulation":"energy"}]
             }
           }
         }"#,
@@ -461,14 +461,14 @@ fn omitted_project_state_without_a_unit_provider_fails_before_output() {
 fn one_provider_identity_cannot_resolve_to_different_documents() {
     let project = Project::new_raw(
         r#"{ "active_phases": [0],
-          "workflow_schema": 2,
+          "workflow_schema": 3,
           "threads": 2,
           "compute": {"mode":"isolated"},
           "phases": {
             "simulate": {
               "tasks": [
-                {"execution_unit":"counter","resources":{"threads":1}},
-                {"execution_unit":"conflicting-provider","resources":{"threads":1}}
+                {"simulation":"counter","resources":{"threads":1}},
+                {"simulation":"conflicting-provider","resources":{"threads":1}}
               ]
             }
           }
@@ -492,11 +492,11 @@ fn one_provider_identity_cannot_resolve_to_different_documents() {
 fn automatic_compute_rejects_units_without_the_thread_count_invariant_contract() {
     let project = Project::new_raw(
         r#"{ "active_phases": [0],
-          "workflow_schema": 2,
+          "workflow_schema": 3,
           "threads": 2,
           "compute": {"mode":"auto"},
           "phases": {"simulate": {"tasks": [
-            {"execution_unit":"conflicting-provider"}
+            {"simulation":"conflicting-provider"}
           ]}}
         }"#,
         r#"{"conflicting-provider":{"initial":0,"steps":0}}"#,
@@ -513,11 +513,11 @@ fn automatic_compute_rejects_units_without_the_thread_count_invariant_contract()
 #[test]
 fn native_backend_preflight_fixes_auto_capacity_and_rejects_overadmission() {
     let manifest = |budget: usize, requested: Option<usize>, unit: &str| {
-        let mut task = serde_json::json!({"execution_unit":unit});
+        let mut task = serde_json::json!({"simulation":unit});
         if let Some(threads) = requested {
             task["resources"] = serde_json::json!({"threads":threads});
         }
-        serde_json::json!({"workflow_schema":2,"threads":budget,"compute":{"mode":"auto"},"phases":{"simulate":{"tasks":[task]}}}).to_string()
+        serde_json::json!({"workflow_schema":3,"threads":budget,"compute":{"mode":"auto"},"phases":{"simulate":{"tasks":[task]}}}).to_string()
     };
     for request in [None, Some(1)] {
         let project = Project::new_raw(
@@ -616,8 +616,8 @@ fn one_study_binds_each_execution_unit_task_to_its_selected_named_state() {
             "energy-state":"wf_configs/states/energy.json"
           }},
           "phases":{"simulate":{"tasks":[
-            {"execution_unit":"counter","state":"counter-state"},
-            {"execution_unit":"energy","state":"energy-state"}
+            {"simulation":"counter","state":"counter-state"},
+            {"simulation":"energy","state":"energy-state"}
           ]}}
         }"#,
         r#"{"initial":2,"steps":1}"#,
@@ -655,7 +655,7 @@ fn one_study_binds_each_execution_unit_task_to_its_selected_named_state() {
 #[test]
 fn validation_requires_no_terminal_and_creates_no_outputs() {
     let project = Project::new(
-        r#"{"phases":{"only":{"tasks":[{"execution_unit":"counter"}]}}}"#,
+        r#"{"phases":{"only":{"tasks":[{"simulation":"counter"}]}}}"#,
         r#"{"initial":1,"steps":1}"#,
     );
     let report = scientific_workflow::check(project.path()).unwrap();
@@ -667,7 +667,7 @@ fn validation_requires_no_terminal_and_creates_no_outputs() {
 #[test]
 fn preflight_rejects_invalid_binding_without_output() {
     let missing = Project::new(
-        r#"{ "active_phases": [0],"phases":{"only":{"tasks":[{"execution_unit":"absent"}]}}}"#,
+        r#"{ "active_phases": [0],"phases":{"only":{"tasks":[{"simulation":"absent"}]}}}"#,
         r#"{"initial":1,"steps":1}"#,
     );
     fs::write(
@@ -682,7 +682,7 @@ fn preflight_rejects_invalid_binding_without_output() {
     assert!(!missing.path().join("output").exists());
 
     let bad_constants = Project::new(
-        r#"{ "active_phases": [0],"phases":{"only":{"tasks":[{"execution_unit":"counter"}]}}}"#,
+        r#"{ "active_phases": [0],"phases":{"only":{"tasks":[{"simulation":"counter"}]}}}"#,
         r#"{"initial":"wrong","steps":1}"#,
     );
     assert!(matches!(
@@ -692,7 +692,7 @@ fn preflight_rejects_invalid_binding_without_output() {
     assert!(!bad_constants.path().join("output").exists());
 
     let rejected_by_unit = Project::new(
-        r#"{ "active_phases": [0],"phases":{"only":{"tasks":[{"execution_unit":"counter"}]}}}"#,
+        r#"{ "active_phases": [0],"phases":{"only":{"tasks":[{"simulation":"counter"}]}}}"#,
         &format!(r#"{{"initial":{},"steps":1}}"#, u64::MAX),
     );
     assert!(matches!(
@@ -704,7 +704,7 @@ fn preflight_rejects_invalid_binding_without_output() {
     let bad_state = Project::new(
         r#"{ "active_phases": [0],
           "paths":{"states":{"broken":"wf_configs/states/broken.json"}},
-          "phases":{"only":{"tasks":[{"execution_unit":"counter","state":"broken"}]}}
+          "phases":{"only":{"tasks":[{"simulation":"counter","state":"broken"}]}}
         }"#,
         r#"{"initial":1,"steps":1}"#,
     );
@@ -732,7 +732,7 @@ fn generic_program_task_receives_captured_config_and_dependency_outputs() {
     { "active_phases": [0,1],
       "phases": {
         "simulate": {
-          "tasks": [{"execution_unit":"counter"}]
+          "tasks": [{"simulation":"counter"}]
         },
         "plot": {
           "after": ["simulate"],
@@ -999,9 +999,9 @@ output = Path(os.environ["WORKFLOW_TASK_OUTPUT"])
 fn automatic_labels_omit_shared_parameters_and_preserve_task_identities() {
     let parameters =
         r#"{"temperature":{"$sweep":[10,20]}, "counter":{"initial":{"$sweep":[1,2]}, "steps":3}}"#;
-    let manifest = serde_json::json!({"workflow_schema":2, "threads":2, "compute":{"mode":"auto"}, "phases":{
-        "simulate":{"tasks":[{"execution_unit":"counter"}]},
-        "other":{"after":["simulate"], "tasks":[{"execution_unit":"counter"}]}
+    let manifest = serde_json::json!({"workflow_schema":3, "threads":2, "compute":{"mode":"auto"}, "phases":{
+        "simulate":{"tasks":[{"simulation":"counter"}]},
+        "other":{"after":["simulate"], "tasks":[{"simulation":"counter"}]}
     }});
     let baseline_project = Project::new_raw(&manifest.to_string(), parameters);
     let baseline = StudyPlan::load(baseline_project.path()).unwrap();
@@ -1036,8 +1036,8 @@ fn automatic_labels_omit_shared_parameters_and_preserve_task_identities() {
 
 #[test]
 fn automatic_labels_distinguish_duplicate_configurations_and_reject_invalid_settings() {
-    let mut manifest = serde_json::json!({"workflow_schema":2,"threads":1,"compute":{"mode":"auto"},"phases":{
-        "simulate":{"task_names":{"mode":"auto"},"tasks":[{"execution_unit":"counter"}]}
+    let mut manifest = serde_json::json!({"workflow_schema":3,"threads":1,"compute":{"mode":"auto"},"phases":{
+        "simulate":{"task_names":{"mode":"auto"},"tasks":[{"simulation":"counter"}]}
     }});
     let parameters = r#"{"counter":{"initial":{"$sweep":[1,1]},"steps":2}}"#;
     let project = Project::new_raw(&manifest.to_string(), parameters);

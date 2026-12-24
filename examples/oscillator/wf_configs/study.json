@@ -1,0 +1,18 @@
+{
+  "workflow_schema": 3,
+  "seed": 42,
+  "phases": {
+    "prepare": { "tasks": [{ "calculation": "initial" }] },
+    "evolve": {
+      "after": ["prepare"],
+      "tasks": [{
+        "simulation": "oscillator",
+        "run_until": { "iteration": 20 },
+        "record": {
+          "position": { "every_iterations": 3 },
+          "energy": { "every_iterations": 4 }
+        }
+      }]
+    }
+  }
+}

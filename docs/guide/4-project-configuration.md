@@ -1,5 +1,7 @@
 # 4. Project configuration
 
+For the schema 3 upgrade, follow the [workload architecture and migration contract](../workload-architecture.md).
+
 Three strict JSON documents are required under `wf_configs/`. Duplicate keys,
 unknown reserved fields, old schema generations, and ambiguous layouts fail.
 Named state-schema files must be declared in `study.json.paths.states` and remain
@@ -7,12 +9,12 @@ beneath `wf_configs/`. Typed constants should deny unknown fields too.
 
 | Document | Owns |
 | --- | --- |
-| `study.json` | `workflow_schema: 2`, phases/tasks/dependencies, schemas, seed, integer replicate count, reproduction inputs, verification, artifact roles |
+| `study.json` | `workflow_schema: 3`, phases/tasks/dependencies, schemas, seed, integer replicate count, reproduction inputs, verification, artifact roles |
 | `runtime.json` | positive global threads, compute policy, explicit interface, storage, workspace, phase selection, reuse, replicate admission/failure policy, persistence sizing and disk guard |
 | `parameters.json` | shared parameters, each execution unit's same-named constants section, global/local `$sweep` declarations |
 
 ```json
-{"workflow_schema":2,"seed":42,"replicates":3,"phases":{"prepare":{"tasks":[{"program":"/bin/true"}]}}}
+{"workflow_schema":3,"seed":42,"replicates":3,"phases":{"prepare":{"tasks":[{"program":"/bin/true"}]}}}
 ```
 
 ```json
@@ -44,7 +46,10 @@ indices), tagged `reuse_from`, `replicate_scheduling: "sequential"|"parallel"`,
 positive decimal megabytes. Reserve workspace capacity for the captured runner,
 libraries, Python environment, metadata, task files, and at least one chunk.
 
-An execution task selects `execution_unit` and optional named `state`. A program
+Select a `calculation` for a single result per member or a `simulation` for a
+trajectory. Only state-backed simulations accept a named `state`. Either form
+accepts an optional `placement` of `"auto"`, `{"prefer":"gpu"}` or
+`{"require":"cpu"}`. The allowed classes are `cpu`, `gpu` and `mixed`. A program
 task selects `program` and optional `args`. A Python task selects
 `python: {"script":"scripts/analyze.py","environment":{"manager":"system"}}`.
 Environment selection remains task-owned. `$npy` is a built-in conversion phase.
@@ -70,7 +75,7 @@ to 0. Declare all scientific external dependencies before launch.
 Full replay requires a study-owned `verification` program or Python declaration
 and an explicit nonempty `criteria` object. See [sealing](../reference/sealing.md).
 
-## Registered simulations in Rust 0.19
+## Deferred simulations
 
 A registered `Simulation` can be selected directly. Keep its scientific target and
 recording intent together in the task declaration:
@@ -91,5 +96,5 @@ observables due now and always includes the successful final boundary. Sampling
 intervals must be positive; `at` currently supports exactly initial and final.
 Model parameters live under `fluid-relaxation` in `parameters.json`; operational
 budgets and storage live in `runtime.json`. A simulation declaration requires all
-three keys above and cannot also select `execution_unit`, `program`, `python`, or
+three keys above and cannot also select `calculation`, `program`, `python`, or
 an external `state` schema. See the [model contract](../../rust/src/task/simulation/api.md).

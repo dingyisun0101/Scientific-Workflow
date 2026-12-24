@@ -37,7 +37,7 @@ for name in files:
     if path.is_file() and path.suffix == ".json" and (name.startswith("protocol/") or "/wf_configs/" in name):
         try:
             value = strict(path)
-            if path.name == "study.json" and value.get("workflow_schema") != 2:
+            if path.name == "study.json" and value.get("workflow_schema") != 3:
                 errors.append(f"{name}: old workflow schema")
         except (ValueError, KeyError) as error:
             errors.append(f"{name}: {error}")
@@ -45,9 +45,11 @@ compat = strict(ROOT / "protocol/compatibility.json")
 core = tomllib.loads((ROOT / "rust/Cargo.toml").read_text())["package"]["version"]
 python = tomllib.loads((ROOT / "python/pyproject.toml").read_text())["project"]["version"]
 assert compat["implementations"]["rust"]["version"] == core
+assert compat["project_configuration"]["rust_package_version"] == core
 assert compat["implementations"]["python"]["version"] == python
-assert compat["project_configuration"]["workflow_schema"] == 2
-assert compat["task_result"] == "scientific-workflow-task-result.v3"
+assert compat["project_configuration"]["workflow_schema"] == 3
+assert compat["calculation"] == "scientific-workflow-calculation.v1"
+assert compat["task_result"] == "scientific-workflow-task-result.v4"
 if errors:
     raise SystemExit("\n".join(errors))
 print("Documentation links, API sections, strict example JSON and coordinated versions passed.")

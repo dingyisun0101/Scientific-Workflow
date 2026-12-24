@@ -31,7 +31,7 @@ Persistence owns these operations for each exposed member.
 
 ## Record a sampled series and a checkpoint
 
-Add this method inside the chapter 3 `ExecutionUnit` implementation:
+Add this method inside the chapter 3 `StateSimulation` implementation:
 
 ```rust,ignore
 fn preflight(_: &Constants, _: &SystemStateSchema) -> UnitResult<ObservationPlan> {

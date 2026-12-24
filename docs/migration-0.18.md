@@ -15,7 +15,9 @@ inside the standard library, covering global-prefix installations as well as
 venvs. The [patch qualification](patch-0.18.1-validation.md) records the regression
 found by the original release CI; no authored layout change is needed for the fix.
 
-## Cargo selection
+## Cargo selection in the published 0.18 release
+
+For the current development checkout use the [schema 3 feature matrix](workload-architecture.md).
 
 | Consumer | Dependency features | Public import or binary |
 | --- | --- | --- |

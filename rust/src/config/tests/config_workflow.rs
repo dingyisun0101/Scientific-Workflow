@@ -15,8 +15,8 @@ static NEXT_PROJECT: AtomicUsize = AtomicUsize::new(0);
 fn disk_policy_and_npy_resource_limits_are_strict() {
     use crate::test_support::parse_manifest as parse;
     use serde_json::json;
-    let base = json!({"workflow_schema":2, "threads":4, "compute":{"mode":"auto"}, "phases":{
-        "run":{"tasks":[{"execution_unit":"unit"}]}, "$npy":{"after":["run"], "threads":2, "mode":"auto"}
+    let base = json!({"workflow_schema":3, "threads":4, "compute":{"mode":"auto"}, "phases":{
+        "run":{"tasks":[{"simulation":"unit"}]}, "$npy":{"after":["run"], "threads":2, "mode":"auto"}
     }});
     let parsed = parse(Path::new("wf_configs/study.json"), base.clone()).unwrap();
     assert_eq!(parsed.manifest.disk_pause_at(), Some(95.0));
@@ -72,7 +72,7 @@ impl TestProject {
     fn new(study: &str, parameter_sections: &[(&str, &str)]) -> Self {
         let mut study: serde_json::Value = serde_json::from_str(study).unwrap();
         let root = study.as_object_mut().unwrap();
-        root.entry("workflow_schema").or_insert(2.into());
+        root.entry("workflow_schema").or_insert(3.into());
         root.entry("threads").or_insert(2.into());
         root.entry("compute")
             .or_insert_with(|| serde_json::json!({"mode": "auto"}));
@@ -95,7 +95,7 @@ impl TestProject {
                     .and_then(serde_json::Value::as_array_mut)
                 {
                     for task in tasks {
-                        if task.get("execution_unit").is_some() && task.get("state").is_none() {
+                        if task.get("simulation").is_some() && task.get("state").is_none() {
                             task.as_object_mut()
                                 .unwrap()
                                 .insert("state".to_owned(), "default".into());
@@ -181,7 +181,7 @@ fn manifest() -> &'static str {
       "phases": {
         "simulate": {
           "tasks": [{
-            "execution_unit": "unit",
+            "simulation": "unit",
             "timeout_ms": 250
           }],
           "max_concurrency": 2,
@@ -190,7 +190,7 @@ fn manifest() -> &'static str {
         "analyze": {
           "after": ["simulate"],
           "tasks": [{
-            "execution_unit": "analysis"
+            "simulation": "analysis"
           }],
           "timeout_ms": 500,
           "failure_policy": "finish_all"
@@ -226,11 +226,11 @@ fn program_task(task: &ResolvedTask) -> &ResolvedProgramTask {
 fn execution_unit_state_and_state_paths_may_be_omitted_for_later_provider_resolution() {
     let project = TestProject::new_raw(
         r#"{ "active_phases": [0],
-          "workflow_schema": 2,
+          "workflow_schema": 3,
           "threads": 2,
           "phases": {
             "simulate": {
-              "tasks": [{"execution_unit":"unit"}]
+              "tasks": [{"simulation":"unit"}]
             }
           }
         }"#,
@@ -364,7 +364,7 @@ fn top_level_sweeps_expand_every_task_while_execution_unit_sweeps_remain_local()
         r#"{ "active_phases": [0],
           "phases": {
             "simulate": {
-              "tasks": [{"execution_unit":"unit"}]
+              "tasks": [{"simulation":"unit"}]
             }
           }
         }"#,
@@ -410,9 +410,9 @@ fn top_level_sweeps_expand_every_task_while_execution_unit_sweeps_remain_local()
 fn nested_local_axes_preserve_one_initialization_per_global_configuration() {
     let project = TestProject::new(
         r#"{ "active_phases": [0,1],"phases": {
-            "init": {"tasks": [{"execution_unit": "initialize"}]},
+            "init": {"tasks": [{"simulation": "initialize"}]},
             "evolve": {"after": ["init"], "start_interval_ms": 60000,
-                       "tasks": [{"execution_unit": "unit"}]}
+                       "tasks": [{"simulation": "unit"}]}
         }}"#,
         &[
             ("scenario", r#"{"$sweep": [10, 20]}"#),
@@ -488,7 +488,7 @@ fn reserved_npy_phase_synthesizes_one_aggregate_task() {
     let project = TestProject::new(
         r#"{ "active_phases": [0,1],
           "phases": {
-            "simulate": {"tasks": [{"execution_unit":"unit"}]},
+            "simulate": {"tasks": [{"simulation":"unit"}]},
             "$npy": {"after": ["simulate"]}
           }
         }"#,
@@ -526,7 +526,7 @@ fn reserved_npy_phase_rejects_authored_tasks_and_missing_prerequisites() {
     ] {
         let source = format!(
             r#"{{
-              "workflow_schema":2, "active_phases":[0],
+              "workflow_schema":3, "active_phases":[0],
               "threads":2,
               "phases":{{{phase}}}
             }}"#
@@ -543,7 +543,7 @@ fn reserved_npy_phase_rejects_authored_tasks_and_missing_prerequisites() {
 #[test]
 fn study_threads_are_required_and_positive() {
     let missing = TestProject::new_raw(
-        r#"{ "active_phases": [0],"workflow_schema":2,"phases":{"only":{"tasks":[{"execution_unit":"unit"}]}}}"#,
+        r#"{ "active_phases": [0],"workflow_schema":3,"phases":{"only":{"tasks":[{"simulation":"unit"}]}}}"#,
         &[("unit", "{}")],
     );
     assert!(matches!(
@@ -553,7 +553,7 @@ fn study_threads_are_required_and_positive() {
     ));
 
     let zero = TestProject::new_raw(
-        r#"{ "active_phases": [0],"workflow_schema":2,"threads":0,"phases":{"only":{"tasks":[{"execution_unit":"unit"}]}}}"#,
+        r#"{ "active_phases": [0],"workflow_schema":3,"threads":0,"phases":{"only":{"tasks":[{"simulation":"unit"}]}}}"#,
         &[("unit", "{}")],
     );
     assert!(matches!(
@@ -565,7 +565,7 @@ fn study_threads_are_required_and_positive() {
 #[test]
 fn compute_mode_is_required_and_controls_execution_unit_thread_declarations() {
     let missing = TestProject::write(
-        r#"{"workflow_schema":2,"threads":2,"active_phases":[0],"phases":{"only":{"tasks":[{"execution_unit":"unit"}]}}}"#,
+        r#"{"workflow_schema":3,"threads":2,"active_phases":[0],"phases":{"only":{"tasks":[{"simulation":"unit"}]}}}"#,
         &[("unit", "{}")],
     );
     assert!(matches!(
@@ -575,7 +575,7 @@ fn compute_mode_is_required_and_controls_execution_unit_thread_declarations() {
     ));
 
     let missing_isolated_threads = TestProject::new_raw(
-        r#"{"workflow_schema":2,"threads":2,"compute":{"mode":"isolated"},"active_phases":[0],"phases":{"only":{"tasks":[{"execution_unit":"unit"}]}}}"#,
+        r#"{"workflow_schema":3,"threads":2,"compute":{"mode":"isolated"},"active_phases":[0],"phases":{"only":{"tasks":[{"simulation":"unit"}]}}}"#,
         &[("unit", "{}")],
     );
     assert!(matches!(
@@ -586,7 +586,7 @@ fn compute_mode_is_required_and_controls_execution_unit_thread_declarations() {
     ));
 
     let isolated = TestProject::new_raw(
-        r#"{"workflow_schema":2,"threads":4,"compute":{"mode":"isolated"},"active_phases":[0],"phases":{"only":{"tasks":[{"execution_unit":"unit","resources":{"threads":3}}]}}}"#,
+        r#"{"workflow_schema":3,"threads":4,"compute":{"mode":"isolated"},"active_phases":[0],"phases":{"only":{"tasks":[{"simulation":"unit","resources":{"threads":3}}]}}}"#,
         &[("unit", "{}")],
     );
     let specification = ProjectSpecification::load(isolated.path()).unwrap();
@@ -606,7 +606,7 @@ fn compute_mode_is_required_and_controls_execution_unit_thread_declarations() {
 #[test]
 fn workflow_configuration_schema_is_required_and_rejects_unknown_generations() {
     let missing = TestProject::new_raw(
-        r#"{ "active_phases": [0],"threads":2,"phases":{"only":{"tasks":[{"execution_unit":"unit"}]}}}"#,
+        r#"{ "active_phases": [0],"threads":2,"phases":{"only":{"tasks":[{"simulation":"unit"}]}}}"#,
         &[("unit", "{}")],
     );
     assert!(matches!(
@@ -616,21 +616,21 @@ fn workflow_configuration_schema_is_required_and_rejects_unknown_generations() {
     ));
 
     let future = TestProject::new_raw(
-        r#"{ "active_phases": [0],"workflow_schema":3,"threads":2,"phases":{"only":{"tasks":[{"execution_unit":"unit"}]}}}"#,
+        r#"{ "active_phases": [0],"workflow_schema":4,"threads":2,"phases":{"only":{"tasks":[{"simulation":"unit"}]}}}"#,
         &[("unit", "{}")],
     );
     assert!(matches!(
         ProjectSpecification::load(future.path()),
         Err(ConfigError::InvalidDocument { pointer, reason, .. })
             if pointer == "/workflow_schema"
-                && reason.contains("requires schema 2")
+                && reason.contains("requires schema 3")
     ));
 }
 
 #[test]
 fn state_schema_is_parsed_once_by_config_then_semantically_validated_by_state() {
     let project = TestProject::new(
-        r#"{ "active_phases": [0],"phases":{"only":{"tasks":[{"execution_unit":"unit"}]}}}"#,
+        r#"{ "active_phases": [0],"phases":{"only":{"tasks":[{"simulation":"unit"}]}}}"#,
         &[("unit", "{}")],
     );
     let specification = ProjectSpecification::load(project.path()).unwrap();
@@ -654,8 +654,8 @@ fn named_state_paths_are_resolved_once_and_selected_explicitly_by_execution_unit
           "phases": {
             "only": {
               "tasks": [
-                {"execution_unit":"unit", "state":"population"},
-                {"execution_unit":"analysis", "state":"energy"}
+                {"simulation":"unit", "state":"population"},
+                {"simulation":"analysis", "state":"energy"}
               ]
             }
           }
@@ -697,7 +697,7 @@ fn named_state_paths_are_resolved_once_and_selected_explicitly_by_execution_unit
     let unknown = TestProject::new(
         r#"{ "active_phases": [0],
           "paths":{"states":{"known":"wf_configs/states/default.json"}},
-          "phases":{"only":{"tasks":[{"execution_unit":"unit","state":"missing"}]}}
+          "phases":{"only":{"tasks":[{"simulation":"unit","state":"missing"}]}}
         }"#,
         &[("unit", "{}")],
     );
@@ -709,10 +709,10 @@ fn named_state_paths_are_resolved_once_and_selected_explicitly_by_execution_unit
 
     let missing_selector = TestProject::new_raw(
         r#"{ "active_phases": [0],
-          "workflow_schema": 2,
+          "workflow_schema": 3,
           "threads": 2,
           "paths":{"states":{"known":"wf_configs/states/default.json"}},
-          "phases":{"only":{"tasks":[{"execution_unit":"unit"}]}}
+          "phases":{"only":{"tasks":[{"simulation":"unit"}]}}
         }"#,
         &[("unit", "{}")],
     );
@@ -726,7 +726,7 @@ fn named_state_paths_are_resolved_once_and_selected_explicitly_by_execution_unit
 #[test]
 fn correlated_cases_become_complete_typed_constant_values() {
     let project = TestProject::new(
-        r#"{ "active_phases": [0],"phases":{"only":{"tasks":[{"execution_unit":"unit"}]}}}"#,
+        r#"{ "active_phases": [0],"phases":{"only":{"tasks":[{"simulation":"unit"}]}}}"#,
         &[(
             "unit",
             r#"{
@@ -760,7 +760,7 @@ fn correlated_cases_become_complete_typed_constant_values() {
 #[test]
 fn project_documents_are_strict_and_workflow_owned_objects_reject_unknown_fields() {
     let duplicate = TestProject::write(
-        r#"{ "workflow_schema":2,"threads":2,"compute":{"mode":"auto"},"active_phases": [0],"paths":{"states":{}},"phases":{"one":{"tasks":[],"tasks":[]}}}"#,
+        r#"{ "workflow_schema":3,"threads":2,"compute":{"mode":"auto"},"active_phases": [0],"paths":{"states":{}},"phases":{"one":{"tasks":[],"tasks":[]}}}"#,
         &[],
     );
     assert!(matches!(
@@ -769,7 +769,7 @@ fn project_documents_are_strict_and_workflow_owned_objects_reject_unknown_fields
     ));
 
     let unknown = TestProject::new(
-        r#"{ "active_phases": [0],"phases":{"one":{"tasks":[{"execution_unit":"x","mystery":true}]}}}"#,
+        r#"{ "active_phases": [0],"phases":{"one":{"tasks":[{"simulation":"x","mystery":true}]}}}"#,
         &[("x", "{}")],
     );
     assert!(matches!(
@@ -779,7 +779,7 @@ fn project_documents_are_strict_and_workflow_owned_objects_reject_unknown_fields
 
     let removed_model_field = TestProject::new_raw(
         r#"{ "active_phases": [0],
-          "workflow_schema": 2,
+          "workflow_schema": 3,
           "threads": 2,
           "paths":{"states":{"default":"wf_configs/states/default.json"}},
           "phases":{"one":{"tasks":[{"model":"x","state":"default"}]}}
@@ -793,7 +793,7 @@ fn project_documents_are_strict_and_workflow_owned_objects_reject_unknown_fields
     ));
 
     let invalid_persistence = TestProject::new(
-        r#"{ "active_phases": [0],"persistence":{"chunk_target_mb":0},"phases":{"one":{"tasks":[{"execution_unit":"x"}]}}}"#,
+        r#"{ "active_phases": [0],"persistence":{"chunk_target_mb":0},"phases":{"one":{"tasks":[{"simulation":"x"}]}}}"#,
         &[("x", "{}")],
     );
     assert!(matches!(
@@ -802,7 +802,7 @@ fn project_documents_are_strict_and_workflow_owned_objects_reject_unknown_fields
     ));
 
     let legacy_chunk_bytes = TestProject::new(
-        r#"{ "active_phases": [0],"persistence":{"chunk_target_bytes":1048576},"phases":{"one":{"tasks":[{"execution_unit":"x"}]}}}"#,
+        r#"{ "active_phases": [0],"persistence":{"chunk_target_bytes":1048576},"phases":{"one":{"tasks":[{"simulation":"x"}]}}}"#,
         &[("x", "{}")],
     );
     assert!(matches!(
@@ -811,7 +811,7 @@ fn project_documents_are_strict_and_workflow_owned_objects_reject_unknown_fields
     ));
 
     let legacy_queue_bytes = TestProject::new(
-        r#"{ "active_phases": [0],"persistence":{"queue_capacity_bytes":1048576},"phases":{"one":{"tasks":[{"execution_unit":"x"}]}}}"#,
+        r#"{ "active_phases": [0],"persistence":{"queue_capacity_bytes":1048576},"phases":{"one":{"tasks":[{"simulation":"x"}]}}}"#,
         &[("x", "{}")],
     );
     assert!(matches!(
@@ -820,7 +820,7 @@ fn project_documents_are_strict_and_workflow_owned_objects_reject_unknown_fields
     ));
 
     let overflowing_chunk_mb = TestProject::new(
-        r#"{ "active_phases": [0],"persistence":{"chunk_target_mb":18446744073709551615},"phases":{"one":{"tasks":[{"execution_unit":"x"}]}}}"#,
+        r#"{ "active_phases": [0],"persistence":{"chunk_target_mb":18446744073709551615},"phases":{"one":{"tasks":[{"simulation":"x"}]}}}"#,
         &[("x", "{}")],
     );
     assert!(matches!(
@@ -830,7 +830,7 @@ fn project_documents_are_strict_and_workflow_owned_objects_reject_unknown_fields
     ));
 
     let duplicate_parameters = TestProject::new(
-        r#"{ "active_phases": [0],"phases":{"one":{"tasks":[{"execution_unit":"x"}]}}}"#,
+        r#"{ "active_phases": [0],"phases":{"one":{"tasks":[{"simulation":"x"}]}}}"#,
         &[("x", r#"{"value":1,"value":2}"#)],
     );
     assert!(matches!(
@@ -842,7 +842,7 @@ fn project_documents_are_strict_and_workflow_owned_objects_reject_unknown_fields
 #[test]
 fn workflow_project_root_requires_reserved_wf_configs_documents() {
     let legacy_layout = TestProject::new(
-        r#"{ "active_phases": [0],"phases":{"only":{"tasks":[{"execution_unit":"unit"}]}}}"#,
+        r#"{ "active_phases": [0],"phases":{"only":{"tasks":[{"simulation":"unit"}]}}}"#,
         &[("unit", "{}")],
     );
     fs::rename(
@@ -856,7 +856,7 @@ fn workflow_project_root_requires_reserved_wf_configs_documents() {
     ));
 
     let missing_study = TestProject::new(
-        r#"{ "active_phases": [0],"phases":{"only":{"tasks":[{"execution_unit":"unit"}]}}}"#,
+        r#"{ "active_phases": [0],"phases":{"only":{"tasks":[{"simulation":"unit"}]}}}"#,
         &[("unit", "{}")],
     );
     fs::rename(
@@ -870,7 +870,7 @@ fn workflow_project_root_requires_reserved_wf_configs_documents() {
     ));
 
     let missing_parameters = TestProject::new(
-        r#"{ "active_phases": [0],"phases":{"only":{"tasks":[{"execution_unit":"unit"}]}}}"#,
+        r#"{ "active_phases": [0],"phases":{"only":{"tasks":[{"simulation":"unit"}]}}}"#,
         &[("unit", "{}")],
     );
     fs::remove_file(missing_parameters.path().join("wf_configs/parameters.json")).unwrap();
@@ -884,10 +884,10 @@ fn workflow_project_root_requires_reserved_wf_configs_documents() {
 fn state_documents_may_be_anywhere_beneath_wf_configs_but_not_outside_it() {
     let project = TestProject::new_raw(
         r#"{ "active_phases": [0],
-          "workflow_schema": 2,
+          "workflow_schema": 3,
           "threads": 2,
           "paths":{"states":{"outside":"state.json"}},
-          "phases":{"only":{"tasks":[{"execution_unit":"unit","state":"outside"}]}}
+          "phases":{"only":{"tasks":[{"simulation":"unit","state":"outside"}]}}
         }"#,
         &[("unit", "{}")],
     );
@@ -903,7 +903,7 @@ fn state_documents_may_be_anywhere_beneath_wf_configs_but_not_outside_it() {
     ));
 
     let absolute = TestProject::new(
-        r#"{ "active_phases": [0],"phases":{"only":{"tasks":[{"execution_unit":"unit"}]}}}"#,
+        r#"{ "active_phases": [0],"phases":{"only":{"tasks":[{"simulation":"unit"}]}}}"#,
         &[("unit", "{}")],
     );
     let manifest_path = absolute.path().join("wf_configs/study.json");
@@ -926,7 +926,7 @@ fn state_documents_may_be_anywhere_beneath_wf_configs_but_not_outside_it() {
 #[test]
 fn removed_per_task_input_paths_are_rejected() {
     let project = TestProject::new(
-        r#"{ "active_phases": [0],"phases":{"one":{"tasks":[{"execution_unit":"x","input":"inputs/x.json"}]}}}"#,
+        r#"{ "active_phases": [0],"phases":{"one":{"tasks":[{"simulation":"x","input":"inputs/x.json"}]}}}"#,
         &[("x", "{}")],
     );
     assert!(matches!(
@@ -938,7 +938,7 @@ fn removed_per_task_input_paths_are_rejected() {
 #[test]
 fn every_execution_unit_key_requires_its_canonical_parameter_section() {
     let project = TestProject::new(
-        r#"{ "active_phases": [0],"phases":{"one":{"tasks":[{"execution_unit":"missing"}]}}}"#,
+        r#"{ "active_phases": [0],"phases":{"one":{"tasks":[{"simulation":"missing"}]}}}"#,
         &[("another_unit", "{}")],
     );
     assert!(matches!(
@@ -951,7 +951,7 @@ fn every_execution_unit_key_requires_its_canonical_parameter_section() {
 #[test]
 fn dependency_and_selection_grammar_fail_before_a_specification_is_published() {
     let missing = TestProject::new(
-        r#"{ "active_phases": [0],"phases":{"one":{"after":["absent"],"tasks":[{"execution_unit":"x"}]}}}"#,
+        r#"{ "active_phases": [0],"phases":{"one":{"after":["absent"],"tasks":[{"simulation":"x"}]}}}"#,
         &[("x", "{}")],
     );
     assert!(matches!(
@@ -962,8 +962,8 @@ fn dependency_and_selection_grammar_fail_before_a_specification_is_published() {
     let cycle = TestProject::new(
         r#"{ "active_phases": [0,1],
           "phases": {
-            "one": {"after":["two"],"tasks":[{"execution_unit":"x"}]},
-            "two": {"after":["one"],"tasks":[{"execution_unit":"x"}]}
+            "one": {"after":["two"],"tasks":[{"simulation":"x"}]},
+            "two": {"after":["one"],"tasks":[{"simulation":"x"}]}
           }
         }"#,
         &[("x", "{}")],
@@ -974,7 +974,7 @@ fn dependency_and_selection_grammar_fail_before_a_specification_is_published() {
     ));
 
     let mixed = TestProject::new(
-        r#"{ "active_phases": [0],"phases":{"one":{"tasks":[{"execution_unit":"x"}]}}}"#,
+        r#"{ "active_phases": [0],"phases":{"one":{"tasks":[{"simulation":"x"}]}}}"#,
         &[(
             "x",
             r#"{"choice":{"$sweep":[1,2]},"$cases":[{"value":1},{"value":2}]}"#,
@@ -989,7 +989,7 @@ fn dependency_and_selection_grammar_fail_before_a_specification_is_published() {
 #[test]
 fn typed_decode_errors_retain_execution_unit_source_and_combination() {
     let project = TestProject::new(
-        r#"{ "active_phases": [0],"phases":{"one":{"tasks":[{"execution_unit":"unit"}]}}}"#,
+        r#"{ "active_phases": [0],"phases":{"one":{"tasks":[{"simulation":"unit"}]}}}"#,
         &[("unit", r#"{"steps":"wrong"}"#)],
     );
     let specification = ProjectSpecification::load(project.path()).unwrap();
@@ -1011,7 +1011,7 @@ fn typed_decode_errors_retain_execution_unit_source_and_combination() {
 #[test]
 fn central_config_captures_all_project_parameters_in_one_namespace() {
     let project = TestProject::new(
-        r#"{ "active_phases": [0],"phases":{"only":{"tasks":[{"execution_unit":"unit"}]}}}"#,
+        r#"{ "active_phases": [0],"phases":{"only":{"tasks":[{"simulation":"unit"}]}}}"#,
         &[
             ("unit", r#"{"steps":1}"#),
             ("plot", r#"{"title":"Captured configuration","dpi":160}"#),
@@ -1022,7 +1022,7 @@ fn central_config_captures_all_project_parameters_in_one_namespace() {
     let snapshot: serde_json::Value =
         serde_json::from_slice(specification.phases()[0].tasks()[0].snapshot().bytes()).unwrap();
     assert_eq!(
-        snapshot["study"]["phases"]["only"]["tasks"][0]["execution_unit"],
+        snapshot["study"]["phases"]["only"]["tasks"][0]["simulation"],
         "unit"
     );
     assert_eq!(
@@ -1038,7 +1038,7 @@ fn central_config_captures_all_project_parameters_in_one_namespace() {
 #[test]
 fn invalid_unreferenced_json_is_rejected_because_config_manages_all_documents() {
     let project = TestProject::new(
-        r#"{ "active_phases": [0],"phases":{"only":{"tasks":[{"execution_unit":"unit"}]}}}"#,
+        r#"{ "active_phases": [0],"phases":{"only":{"tasks":[{"simulation":"unit"}]}}}"#,
         &[("unit", "{}")],
     );
     fs::write(
@@ -1065,7 +1065,7 @@ fn diagnostics_escape_authored_json_pointer_keys() {
     ));
 
     let parameters = TestProject::new(
-        r#"{ "active_phases": [0],"phases":{"only":{"tasks":[{"execution_unit":"a/b~c"}]}}}"#,
+        r#"{ "active_phases": [0],"phases":{"only":{"tasks":[{"simulation":"a/b~c"}]}}}"#,
         &[("different", "{}")],
     );
     assert!(matches!(
@@ -1083,7 +1083,7 @@ fn empty_and_overlapping_expansion_markers_are_rejected() {
         r#"{"$unknown":[1,2]}"#,
     ] {
         let project = TestProject::new(
-            r#"{ "active_phases": [0],"phases":{"only":{"tasks":[{"execution_unit":"unit"}]}}}"#,
+            r#"{ "active_phases": [0],"phases":{"only":{"tasks":[{"simulation":"unit"}]}}}"#,
             &[("unit", source)],
         );
         assert!(matches!(
@@ -1101,7 +1101,7 @@ fn correlated_case_paths_preserve_literal_key_segments() {
         r#"{"$cases":[{"a~1b":1},{"a/b":2}]}"#,
     ] {
         let project = TestProject::new(
-            r#"{"phases":{"only":{"tasks":[{"execution_unit":"unit"}]}}}"#,
+            r#"{"phases":{"only":{"tasks":[{"simulation":"unit"}]}}}"#,
             &[("unit", source)],
         );
         assert!(matches!(
@@ -1111,7 +1111,7 @@ fn correlated_case_paths_preserve_literal_key_segments() {
         ));
     }
     let project = TestProject::new(
-        r#"{"phases":{"only":{"tasks":[{"execution_unit":"unit"}]}}}"#,
+        r#"{"phases":{"only":{"tasks":[{"simulation":"unit"}]}}}"#,
         &[("unit", r#"{"$cases":[{"a/b":{"~":1}},{"a/b":{"~":2}}]}"#)],
     );
     assert_eq!(
@@ -1125,7 +1125,7 @@ fn correlated_case_paths_preserve_literal_key_segments() {
 #[test]
 fn reused_local_expansions_preserve_order_ordinals_and_global_correlation() {
     let project = TestProject::new(
-        r#"{"phases":{"first":{"tasks":[{"execution_unit":"unit"}]},"second":{"after":["first"],"tasks":[{"execution_unit":"unit"}]}}}"#,
+        r#"{"phases":{"first":{"tasks":[{"simulation":"unit"}]},"second":{"after":["first"],"tasks":[{"simulation":"unit"}]}}}"#,
         &[
             ("global", r#"{"$sweep":[10,20]}"#),
             ("unit", r#"{"local":{"$sweep":[1,2]}}"#),
@@ -1167,7 +1167,7 @@ fn json_file_symlinks_preserve_authored_keys_and_enforce_containment() {
     let contained = TestProject::new(
         r#"{ "active_phases": [0],
           "paths":{"states":{"alias":"wf_configs/alias.json"}},
-          "phases":{"only":{"tasks":[{"execution_unit":"unit","state":"alias"}]}}
+          "phases":{"only":{"tasks":[{"simulation":"unit","state":"alias"}]}}
         }"#,
         &[("unit", "{}")],
     );
@@ -1269,7 +1269,7 @@ fn program_resolution_rejects_a_regular_file_without_execute_permission() {
 fn program_seed_requests_require_the_master_seed_and_are_retained_semantically() {
     let project = TestProject::new_raw(
         r#"{ "active_phases": [0],
-          "workflow_schema": 2,
+          "workflow_schema": 3,
           "threads": 2,
           "seed": 42,
           "phases":{"only":{"tasks":[{
@@ -1287,7 +1287,7 @@ fn program_seed_requests_require_the_master_seed_and_are_retained_semantically()
 
     let missing_master = TestProject::new_raw(
         r#"{ "active_phases": [0],
-          "workflow_schema": 2,
+          "workflow_schema": 3,
           "threads": 2,
           "phases":{"only":{"tasks":[{
             "program":"/bin/true",
@@ -1305,7 +1305,7 @@ fn program_seed_requests_require_the_master_seed_and_are_retained_semantically()
 
     let invalid_purpose = TestProject::new_raw(
         r#"{ "active_phases": [0],
-          "workflow_schema": 2,
+          "workflow_schema": 3,
           "threads": 2,
           "seed": 42,
           "phases":{"only":{"tasks":[{
@@ -1327,7 +1327,7 @@ fn program_seed_requests_require_the_master_seed_and_are_retained_semantically()
 fn external_thread_requests_are_validated_and_retained() {
     let project = TestProject::new_raw(
         r#"{ "active_phases": [0],
-          "workflow_schema": 2,
+          "workflow_schema": 3,
           "threads": 4,
           "phases":{"only":{"tasks":[
             {"program":"/bin/true"},
@@ -1347,7 +1347,7 @@ fn external_thread_requests_are_validated_and_retained() {
     ] {
         let source = format!(
             r#"{{
-              "workflow_schema": 2,
+              "workflow_schema": 3,
               "threads": 2,
               "active_phases": [0],
               "phases":{{"only":{{"tasks":[{{
@@ -1364,19 +1364,23 @@ fn external_thread_requests_are_validated_and_retained() {
 
     let execution_unit = TestProject::new_raw(
         r#"{ "active_phases": [0],
-          "workflow_schema": 2,
+          "workflow_schema": 3,
           "threads": 2,
           "phases":{"only":{"tasks":[{
-            "execution_unit":"unit","resources":{"threads":1}
+            "simulation":"unit","resources":{"threads":1}
           }]}}
         }"#,
         &[("unit", "{}")],
     );
+    // Only Study has the registration needed to distinguish a fixed native
+    // backend from a resizable pool. Config must preserve this request.
+    let parsed = ProjectSpecification::load(execution_unit.path()).unwrap();
     assert!(matches!(
-        ProjectSpecification::load(execution_unit.path()),
-        Err(ConfigError::InvalidDocument { pointer, reason, .. })
-            if pointer == "/phases/only/tasks/0/resources"
-                && reason.contains("automatic compute allocation")
+        parsed.phases()[0].tasks(),
+        [ResolvedTask::ExecutionUnit {
+            threads: Some(1),
+            ..
+        }]
     ));
 }
 
@@ -1495,7 +1499,7 @@ fn every_supported_explicit_python_environment_is_lowered_during_loading() {
 #[test]
 fn active_phase_indices_default_to_all_phases_and_remain_bounded() {
     let project = TestProject::new_raw(
-        r#"{"workflow_schema":2,"threads":2,"phases":{"prepare":{"tasks":[{"execution_unit":"unit"}]},"simulate":{"after":["prepare"],"tasks":[{"execution_unit":"unit"}]}}}"#,
+        r#"{"workflow_schema":3,"threads":2,"phases":{"prepare":{"tasks":[{"simulation":"unit"}]},"simulate":{"after":["prepare"],"tasks":[{"simulation":"unit"}]}}}"#,
         &[("unit", "{}")],
     );
     let specification = ProjectSpecification::load(project.path()).unwrap();
@@ -1508,7 +1512,7 @@ fn active_phase_indices_default_to_all_phases_and_remain_bounded() {
         ("\"active_phases\":[\"simulate\"],", "invalid"),
     ] {
         let source = format!(
-            r#"{{"workflow_schema":2,"threads":2,{selection}"phases":{{"simulate":{{"tasks":[{{"execution_unit":"unit"}}]}}}}}}"#
+            r#"{{"workflow_schema":3,"threads":2,{selection}"phases":{{"simulate":{{"tasks":[{{"simulation":"unit"}}]}}}}}}"#
         );
         let project = TestProject::new_raw(&source, &[("unit", "{}")]);
         let error = ProjectSpecification::load(project.path())
@@ -1521,7 +1525,7 @@ fn active_phase_indices_default_to_all_phases_and_remain_bounded() {
 #[test]
 fn active_is_an_optional_execution_unit_only_switch() {
     let project = TestProject::new_raw(
-        r#"{"workflow_schema":2,"threads":2,"phases":{"simulate":{"tasks":[{"execution_unit":"unit","active":false},{"execution_unit":"unit"}]}}}"#,
+        r#"{"workflow_schema":3,"threads":2,"phases":{"simulate":{"tasks":[{"simulation":"unit","active":false},{"simulation":"unit"}]}}}"#,
         &[("unit", "{}")],
     );
     let specification = ProjectSpecification::load(project.path()).unwrap();
@@ -1538,23 +1542,20 @@ fn active_is_an_optional_execution_unit_only_switch() {
         r#"{"python":{"script":"scripts/analyze.py","environment":{"manager":"venv","path":"env"}},"active":false}"#,
     ] {
         let source = format!(
-            r#"{{"workflow_schema":2,"threads":2,"phases":{{"simulate":{{"tasks":[{declaration}]}}}}}}"#
+            r#"{{"workflow_schema":3,"threads":2,"phases":{{"simulate":{{"tasks":[{declaration}]}}}}}}"#
         );
         let project = TestProject::new_raw(&source, &[]);
         let error = ProjectSpecification::load(project.path())
             .unwrap_err()
             .to_string();
-        assert!(
-            error.contains("valid only for an execution unit"),
-            "{error}"
-        );
+        assert!(error.contains("choose exactly one simulation"), "{error}");
     }
 }
 
 #[test]
 fn reserved_npy_stream_exclusions_are_lowered_without_shell_interpretation() {
     let project = TestProject::new(
-        r#"{"phases":{"simulate":{"tasks":[{"execution_unit":"unit"}]},"$npy":{"after":["simulate"],"exclude_streams":["checkpoint","--literal"]}}}"#,
+        r#"{"phases":{"simulate":{"tasks":[{"simulation":"unit"}]},"$npy":{"after":["simulate"],"exclude_streams":["checkpoint","--literal"]}}}"#,
         &[("unit", "{}")],
     );
     let specification = ProjectSpecification::load(project.path()).unwrap();
@@ -1588,14 +1589,14 @@ fn stream_exclusions_require_a_valid_list_on_the_reserved_npy_phase() {
         serde_json::json!("checkpoint"),
     ] {
         let study = serde_json::json!({"phases":{
-            "simulate":{"tasks":[{"execution_unit":"unit"}]},
+            "simulate":{"tasks":[{"simulation":"unit"}]},
             "$npy":{"after":["simulate"],"exclude_streams":exclusions}
         }});
         let project = TestProject::new(&study.to_string(), &[("unit", "{}")]);
         assert!(ProjectSpecification::load(project.path()).is_err());
     }
     let project = TestProject::new(
-        r#"{"phases":{"simulate":{"tasks":[{"execution_unit":"unit"}],"exclude_streams":[]}}}"#,
+        r#"{"phases":{"simulate":{"tasks":[{"simulation":"unit"}],"exclude_streams":[]}}}"#,
         &[("unit", "{}")],
     );
     assert!(ProjectSpecification::load(project.path()).is_err());

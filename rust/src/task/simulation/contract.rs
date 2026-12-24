@@ -17,7 +17,7 @@ pub trait Simulation: Send + Sized + 'static {
     /// Independent live simulation returned by initialization.
     type Running: RunningSimulation;
     /// Resource ownership required by this model before initialization.
-    const COMPUTE: ComputeRequirement;
+    const COMPUTE: ComputeRequirement = ComputeRequirement::BackendManagedNativeCpu;
     /// Scientific invariance under Workflow-managed pool resizing, when relevant.
     const THREAD_COUNT_INVARIANT: bool = false;
 
@@ -34,11 +34,76 @@ pub trait Simulation: Send + Sized + 'static {
 /// A model may expose richer typed observation and advancement methods directly.
 /// This integration boundary resolves configured observation names outside all
 /// numerical loops. Every observation must be an independent owned host result.
-pub trait RunningSimulation: Send + 'static {
+pub trait RunningSimulation: 'static {
     /// Authoritative scientific coordinate after the last completed transition.
     fn time(&self) -> StateTime;
     /// Performs one bounded, complete scientific iteration and joins backend work.
     fn advance(&mut self) -> UnitResult;
+    /// Maximum number of numerical steps before returning to Workflow.
+    fn batch_limit(&self) -> u64 {
+        1
+    }
+    /// Respect the next sample and stop boundary. Returning earlier is allowed.
+    fn advance_by(&mut self, _limit: u64) -> UnitResult {
+        self.advance()
+    }
+    /// Ensemble size, fixed at initialization.
+    fn member_count(&self) -> usize {
+        1
+    }
+    /// Stable ensemble key. Single models inherit their registration key.
+    fn member_identity(&self, _index: usize) -> Option<&str> {
+        None
+    }
+    /// Per-member coordinate for ensembles with different stopping points.
+    fn member_time(&self, _index: usize) -> StateTime {
+        self.time()
+    }
+    /// Scientific completion may precede the study target.
+    fn finished(&self, _index: usize) -> bool {
+        false
+    }
+    /// Collect requested measurements in order. Override to share numerical work.
+    fn collect<'a>(&self, requests: &[ObservationRequest<'a>]) -> UnitResult<Vec<Observed<'a>>> {
+        requests
+            .iter()
+            .map(|request| {
+                Ok(request.measured(self.observe_member(request.index, request.observable)?))
+            })
+            .collect()
+    }
+    /// Member-specific observation. Single models implement observe.
+    fn observe_member(&self, _index: usize, observable: &str) -> UnitResult<super::Measurement> {
+        self.observe(observable)
+    }
     /// Evaluates one declared observable, including necessary backend reductions.
     fn observe(&self, observable: &str) -> UnitResult<super::Measurement>;
+}
+
+/// Requested measurement at one confirmed boundary.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct ObservationRequest<'a> {
+    /// Stable member slot.
+    pub index: usize,
+    /// Member's scientific identity.
+    pub member: &'a str,
+    /// Confirmed coordinate.
+    pub time: StateTime,
+    /// Name bound in the observation schema.
+    pub observable: &'a str,
+}
+impl<'a> ObservationRequest<'a> {
+    /// Attach a value while retaining the request identity.
+    pub fn measured(self, value: super::Measurement) -> Observed<'a> {
+        Observed {
+            request: self,
+            value,
+        }
+    }
+}
+
+/// An owned response associated with its requested boundary.
+pub struct Observed<'a> {
+    pub(super) request: ObservationRequest<'a>,
+    pub(super) value: super::Measurement,
 }

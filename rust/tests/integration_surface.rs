@@ -26,10 +26,11 @@ fn prelude_exposes_the_complete_ordinary_authoring_inventory() {
 
     #[allow(unused_imports)]
     use scientific_workflow::prelude::{
-        ComputeRequirement, CpuAllocation, ExecutionUnit, InitializationContext, MemberCompletion,
+        Calculation, ComputeRequirement, CpuAllocation, InitializationContext, MemberCompletion,
         MemberView, ObservationError, ObservationPlan, ObservationStream, PayloadInsertError,
-        SeedError, StateError, StateSeries, StateSeriesError, StateSeriesPushError, StateTime,
-        SystemState, SystemStateSchema, UnitResult, WorkflowError, execution_unit, run,
+        SeedError, StateError, StateSeries, StateSeriesError, StateSeriesPushError,
+        StateSimulation, StateTime, SystemState, SystemStateSchema, UnitResult, WorkflowError,
+        calculation, run, simulation,
     };
 }
 

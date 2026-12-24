@@ -373,6 +373,37 @@ mod tests {
         assert!(coordinator.working.lock().unwrap().is_empty());
     }
 
+    #[cfg(feature = "staged-suite")]
+    #[test]
+    fn retained_staged_plan_blocks_readmission_until_last_clone() {
+        use crate::staged::{
+            Context,
+            compute::{Field, Program, Transition},
+        };
+        let coordinator = ResourceCoordinator::new(4, ComputeMode::Auto);
+        let request = TaskResourceRequirement::BackendManagedNativeCpu { threads: 4 };
+        let lease = coordinator.try_acquire(request).unwrap();
+        let init = crate::InitializationContext::new(None, 0, "a", "a")
+            .with_cpu_allocation(lease.cpu_allocation());
+        let ctx = Context::new(&init).unwrap();
+        let mut x = Field::<u64>::new([1]).unwrap();
+        let step = Transition::ordered(&mut x, |mut state| {
+            state.update("increment", |x, y| {
+                y[0] = x[0] + 1;
+                Ok(())
+            })
+        })
+        .unwrap();
+        let plan = ctx.prepare(&Program::declare().transition(step)).unwrap();
+        let escaped = plan.plan().clone();
+        drop((lease, init, ctx, plan));
+        assert!(coordinator.try_acquire(request).is_none());
+        drop(escaped);
+        let next = coordinator.try_acquire(request).unwrap();
+        assert!(coordinator.try_acquire(request).is_none());
+        drop(next);
+    }
+
     #[test]
     fn mixed_admission_survives_until_the_final_gpu_owner() {
         let options = crate::task::BackendOptions::Mixed {

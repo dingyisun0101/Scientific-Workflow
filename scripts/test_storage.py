@@ -203,7 +203,7 @@ class StorageTests(unittest.TestCase):
 
     def test_seal_resumes_after_provider_delete_failure(self):
         self.server.arm_fault=False
-        study=dict(workflow_schema=2,phases={"run":{"tasks":[dict(program="/bin/sh",args=["-c","printf a > raw-a; printf b > raw-b; printf result > processed"],artifacts={"processed":["artifacts/processed"]})]}})
+        study=dict(workflow_schema=3,phases={"run":{"tasks":[dict(program="/bin/sh",args=["-c","printf a > raw-a; printf b > raw-b; printf result > processed"],artifacts={"processed":["artifacts/processed"]})]}})
         (self.input/"wf_configs/study.json").write_text(json.dumps(study))
         handle=json.loads(self.cli("start",self.input,"--runner",RUNNER,"--wait").stdout.splitlines()[0])
         location=self.input/"wf_configs/runtime.json"

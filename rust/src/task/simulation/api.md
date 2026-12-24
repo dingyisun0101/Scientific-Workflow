@@ -1,9 +1,11 @@
 # Simulation authoring
 
-This API lets a model register its deferred constructor with
+For the schema 3 upgrade, follow the [workload architecture and migration contract](../../../../docs/workload-architecture.md).
+
+This test-branch API lets a model register its deferred constructor with
 `#[scientific_workflow::simulation("model-name")]` on an implementation of
 `scientific_workflow::simulation::Simulation`. Ordinary models need no handwritten
-ExecutionUnit, member bookkeeping, host state mirror, persistence writer, or pool.
+StateSimulation, member bookkeeping, host state mirror, persistence writer, or pool.
 
 `Simulation` owns `Parameters`, `Running`, resource requirement `COMPUTE`, optional
 `THREAD_COUNT_INVARIANT`, `observation_schema`, `define`, and `start`.
@@ -16,7 +18,7 @@ implements this integration contract beside it.
 
 `RunningSimulation` exposes authoritative `time`, one bounded complete `advance`,
 and independent owned `observe` results addressed by model-declared names.
-One advance completes exactly one scientific iteration. Physical time, integration
+The single-step default completes one iteration. Batched models must obey the supplied limit. Physical time, integration
 order, initialization, and reductions belong to the model. The integration
 boundary moves typed results into `Measurement::new(result)` without cloning data
 or constructing a JSON tree; recording performs the sole encoding. Direct
@@ -43,9 +45,13 @@ JSON keys, unknown fields, and zero sampling intervals. Study validates observab
 names and boundary schedules against the registered model schema before creating
 outputs. `at` currently requires exactly `initial` and `final`, once each.
 
-Simulation and advanced execution-unit selectors have distinct registrations;
-they are not compatibility spellings. Existing explicit ExecutionUnits remain the
-extension point for ensembles and unusual coordinated lifecycles.
+Both state-backed and deferred models use `#[simulation("key")]`.
+For a staged model use `#[simulation("key", staged)]`. The task thread owns
+initialization, live computation, observation and destruction. A model may
+override `member_count`, `member_identity`, `member_time`, `finished`,
+`batch_limit`, `advance_by` and `collect`. Each grouped request carries the
+member, slot, coordinate and observable. Return `request.measured(value)` in
+request order. An incomplete or reordered response fails before persistence.
 
 The private adapter reuses the uniform task driver. Its SystemState is an
 ephemeral projection of observations due at this boundary, not an authoritative

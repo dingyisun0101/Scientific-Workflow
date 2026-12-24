@@ -51,6 +51,7 @@ pub enum DependencyError {
 pub struct Dependencies {
     raw: Value,
     recordings: Vec<RecordingDependency>,
+    calculations: Vec<CalculationDependency>,
     programs: Vec<ProgramDependency>,
     npy_batches: Vec<NpyDependency>,
 }
@@ -73,7 +74,8 @@ struct Member {
     #[serde(default)]
     artifacts: Option<crate::artifact::ArtifactLocator>,
     identity: String,
-    final_iteration: u64,
+    final_iteration: Option<u64>,
+    sha256: Option<String>,
     output_directory: PathBuf,
 }
 #[derive(Deserialize)]
@@ -100,6 +102,7 @@ impl Dependencies {
         let mut result = Self {
             raw,
             recordings: Vec::new(),
+            calculations: Vec::new(),
             programs: Vec::new(),
             npy_batches: Vec::new(),
         };
@@ -131,7 +134,17 @@ impl Dependencies {
                     })?;
                 name(kind)?;
                 match kind {
-                    "execution_unit" => {
+                    "execution_unit" | "calculation" => {
+                        let calculation = kind == "calculation";
+                        if calculation
+                            && task.workload["members"].as_array().is_some_and(|items| {
+                                items.iter().any(|m| m.get("final_iteration").is_some())
+                            })
+                        {
+                            return Err(DependencyError::Invalid(
+                                "calculation has a final iteration".into(),
+                            ));
+                        }
                         let unit: Unit = decode(task.workload)?;
                         name(&unit.execution_unit)?;
                         let mut members_seen = std::collections::HashSet::new();
@@ -140,7 +153,7 @@ impl Dependencies {
                                 "execution unit has no members".into(),
                             ));
                         }
-                        for member in unit.members {
+                        for (index, member) in unit.members.into_iter().enumerate() {
                             name(&member.identity)?;
                             path(&member.output_directory)?;
                             if !members_seen.insert(member.identity.clone()) {
@@ -148,11 +161,35 @@ impl Dependencies {
                                     "duplicate member identity".into(),
                                 ));
                             }
+                            if calculation {
+                                let sha256 = member
+                                    .sha256
+                                    .filter(|s| {
+                                        s.len() == 64 && s.bytes().all(|c| c.is_ascii_hexdigit())
+                                    })
+                                    .ok_or_else(|| {
+                                        DependencyError::Invalid(
+                                            "missing calculation digest".into(),
+                                        )
+                                    })?;
+                                result.calculations.push(CalculationDependency {
+                                    source: source.clone(),
+                                    execution_unit: unit.execution_unit.clone(),
+                                    member: member.identity,
+                                    index,
+                                    sha256,
+                                    artifacts: member.artifacts,
+                                    directory: member.output_directory,
+                                });
+                                continue;
+                            }
                             result.recordings.push(RecordingDependency {
                                 source: source.clone(),
                                 execution_unit: unit.execution_unit.clone(),
                                 member: member.identity,
-                                final_iteration: member.final_iteration,
+                                final_iteration: member.final_iteration.ok_or_else(|| {
+                                    DependencyError::Invalid("missing final iteration".into())
+                                })?,
                                 artifacts: member.artifacts,
                                 directory: member.output_directory,
                             });
@@ -232,6 +269,11 @@ impl Dependencies {
     pub const fn raw_json(&self) -> &Value {
         &self.raw
     }
+    /// Selects calculation results without admitting them as trajectories.
+    pub fn calculations(&self) -> Selection<'_, CalculationDependency> {
+        Selection::new(&self.calculations)
+    }
+
     /// Selects completed member recordings in deterministic snapshot order.
     pub fn recordings(&self) -> Selection<'_, RecordingDependency> {
         Selection::new(&self.recordings)
@@ -381,6 +423,48 @@ pub struct RecordingDependency {
     directory: PathBuf,
 }
 impl RecordingDependency {
+    fn reader<T>(
+        &self,
+        field: &str,
+    ) -> crate::UnitResult<crate::persistence::StoredStateSeriesReader>
+    where
+        T: serde::de::DeserializeOwned + serde::Serialize + Clone + Send + 'static,
+    {
+        use crate::persistence::{JsonPayloadDecoderRegistry, StoredStateSeriesReader};
+        let decoders = JsonPayloadDecoderRegistry::new().with_json_field::<T>(field)?;
+        Ok(if self.artifacts.is_some() {
+            StoredStateSeriesReader::from_artifacts(self.artifacts()?, decoders)?
+        } else {
+            StoredStateSeriesReader::open_completed_recording(&self.directory, decoders)?
+        })
+    }
+
+    /// Verify the latest chunk and take its last value from a single-field stream.
+    pub fn latest<T>(&self, stream: &str, field: &str) -> crate::UnitResult<T>
+    where
+        T: serde::de::DeserializeOwned + serde::Serialize + Clone + Send + 'static,
+    {
+        Ok(self
+            .reader::<T>(field)?
+            .read_latest_state_from_stream(stream)?
+            .take_payload::<T>(field)?)
+    }
+
+    /// Visit a typed single-field series in verified chunks through EOF.
+    pub fn visit<T>(
+        &self,
+        stream: &str,
+        field: &str,
+        mut visit: impl FnMut(crate::state::StateTime, &T) -> crate::UnitResult,
+    ) -> crate::UnitResult
+    where
+        T: serde::de::DeserializeOwned + serde::Serialize + Clone + Send + 'static,
+    {
+        self.reader::<T>(field)?.visit_stream(stream, |state| {
+            visit(state.time(), state.payload::<T>(field)?)
+        })
+    }
+
     /// Opens the committed result as a portable verified artifact selection.
     pub fn artifacts(&self) -> std::io::Result<crate::artifact::ArtifactSet> {
         self.artifacts
@@ -420,6 +504,112 @@ impl RecordingDependency {
 }
 impl sealed::Sealed for RecordingDependency {}
 impl Dependency for RecordingDependency {
+    fn phase(&self) -> &str {
+        self.phase()
+    }
+    fn task(&self) -> &str {
+        self.task()
+    }
+    fn description(&self) -> String {
+        format!("{}/{}", self.phase(), self.task()) + &format!("/{}", self.member)
+    }
+}
+
+impl Selection<'_, CalculationDependency> {
+    /// Restricts calculation results to an exact execution-unit registration key.
+    pub fn execution_unit(self, key: &str) -> Self {
+        self.filter(format!("execution_unit={key:?}"), |entry| {
+            entry.execution_unit == key
+        })
+    }
+    /// Restricts calculation results to an exact member identity.
+    pub fn member(self, member: &str) -> Self {
+        self.filter(format!("member={member:?}"), |entry| entry.member == member)
+    }
+}
+
+/// A completed calculation result.
+#[derive(Clone, Debug)]
+pub struct CalculationDependency {
+    artifacts: Option<crate::artifact::ArtifactLocator>,
+    source: Source,
+    execution_unit: String,
+    member: String,
+    sha256: String,
+    index: usize,
+    directory: PathBuf,
+}
+impl CalculationDependency {
+    /// Opens the committed result as a portable verified artifact selection.
+    pub fn artifacts(&self) -> std::io::Result<crate::artifact::ArtifactSet> {
+        self.artifacts
+            .as_ref()
+            .ok_or_else(|| {
+                std::io::Error::other(
+                    "this snapshot contains only an explicit local workspace view",
+                )
+            })?
+            .open()
+    }
+
+    /// Declared phase key.
+    pub fn phase(&self) -> &str {
+        &self.source.phase
+    }
+    /// Runtime-generated task identity.
+    pub fn task(&self) -> &str {
+        &self.source.task
+    }
+    /// Execution-unit registration key.
+    pub fn execution_unit(&self) -> &str {
+        &self.execution_unit
+    }
+    /// Member identity within its execution unit.
+    pub fn member(&self) -> &str {
+        &self.member
+    }
+    /// Verify the complete envelope before returning a typed value.
+    pub fn result<T: serde::de::DeserializeOwned>(&self) -> crate::UnitResult<T> {
+        use std::io::Read;
+        #[derive(Deserialize)]
+        struct Envelope<T> {
+            format: String,
+            workload: String,
+            task: String,
+            index: usize,
+            member: String,
+            value: T,
+        }
+        let mut bytes = Vec::new();
+        if self.artifacts.is_some() {
+            self.artifacts()?
+                .reader("result.json")?
+                .read_to_end(&mut bytes)?;
+        } else {
+            crate::workspace::open_file(&self.directory.join("result.json"))?
+                .read_to_end(&mut bytes)?;
+        }
+        if crate::artifact::digest_reader(bytes.as_slice())?.0 != self.sha256 {
+            return Err("calculation checksum mismatch".into());
+        }
+        let envelope: Envelope<T> = serde_json::from_slice(&bytes)?;
+        if envelope.format != crate::persistence::RESULT_FORMAT
+            || envelope.workload != self.execution_unit
+            || envelope.member != self.member
+            || envelope.index != self.index
+            || envelope.task != self.source.task
+        {
+            return Err("calculation result identity mismatch".into());
+        }
+        Ok(envelope.value)
+    }
+    /// Completed result directory.
+    pub fn directory(&self) -> &Path {
+        &self.directory
+    }
+}
+impl sealed::Sealed for CalculationDependency {}
+impl Dependency for CalculationDependency {
     fn phase(&self) -> &str {
         self.phase()
     }

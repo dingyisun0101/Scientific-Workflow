@@ -11,8 +11,8 @@ struct Unit {
     state: SystemState,
 }
 
-#[scientific_workflow::execution_unit("downstream-contract-test")]
-impl ExecutionUnit for Unit {
+#[scientific_workflow::simulation("downstream-contract-test")]
+impl StateSimulation for Unit {
     type Constants = Constants;
 
     fn initialize(
@@ -54,6 +54,6 @@ impl ExecutionUnit for Unit {
 
 #[test]
 fn ordinary_prelude_contains_the_execution_unit_contract() {
-    fn accepts_unit<M: ExecutionUnit>() {}
+    fn accepts_unit<M: StateSimulation>() {}
     accepts_unit::<Unit>();
 }

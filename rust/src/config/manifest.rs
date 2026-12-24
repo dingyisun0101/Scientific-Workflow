@@ -12,7 +12,7 @@ use super::document::child_pointer;
 use super::error::ConfigError;
 use super::python::PythonTaskDeclaration;
 
-pub(crate) const WORKFLOW_SCHEMA_VERSION: u64 = 2;
+pub(crate) const WORKFLOW_SCHEMA_VERSION: u64 = 3;
 pub(crate) const NPY_PHASE_NAME: &str = "$npy";
 
 /// Effective allocation policy for linked execution-unit compute.
@@ -177,6 +177,8 @@ pub(crate) enum ParsedTask {
     ExecutionUnit {
         execution_unit: Box<str>,
         simulation: Option<super::SimulationPlan>,
+        calculation: bool,
+        placement: crate::Placement,
         active: bool,
         state: Option<Box<str>>,
         timeout: Option<Duration>,
@@ -556,27 +558,26 @@ pub(crate) fn parse(
                     Ok(seed.purpose.into_boxed_str())
                 })
                 .transpose()?;
-            let simulation = match (task.simulation, task.run_until, task.record) {
-                (Some(simulation_name), Some(run_until), Some(record))
-                    if task.execution_unit.is_none()
-                        && task.program.is_none()
-                        && task.python.is_none()
-                        && task.state.is_none() =>
-                {
-                    Some((simulation_name, super::SimulationPlan { run_until, record }))
+            let calculation = task.calculation.is_some();
+            let (execution_unit, simulation_plan) = match (
+                task.simulation,
+                task.calculation,
+                task.run_until,
+                task.record,
+            ) {
+                (Some(key), None, Some(run_until), Some(record)) if task.state.is_none() => {
+                    (Some(key), Some(super::SimulationPlan { run_until, record }))
                 }
-                (None, None, None) => None,
+                (Some(key), None, None, None) => (Some(key), None),
+                (None, Some(key), None, None) if task.state.is_none() => (Some(key), None),
+                (None, None, None, None) if task.placement.is_none() => (None, None),
                 _ => {
                     return Err(ConfigError::invalid(
                         path,
                         &pointer,
-                        "a simulation task requires exactly `simulation`, `run_until`, and `record`; it cannot also select execution_unit, program, python, or state",
+                        "choose one simulation or calculation. Only deferred simulations accept run_until and record together",
                     ));
                 }
-            };
-            let (execution_unit, simulation_plan) = match simulation {
-                Some((simulation_name, declaration)) => (Some(simulation_name), Some(declaration)),
-                None => (task.execution_unit, None),
             };
             match (execution_unit, task.program, task.python) {
                 (Some(execution_unit), None, None)
@@ -584,7 +585,14 @@ pub(crate) fn parse(
                 {
                     validate_identifier(
                         path,
-                        &format!("{pointer}/execution_unit"),
+                        &format!(
+                            "{pointer}/{}",
+                            if calculation {
+                                "calculation"
+                            } else {
+                                "simulation"
+                            }
+                        ),
                         &execution_unit,
                         "execution unit",
                     )?;
@@ -618,6 +626,8 @@ pub(crate) fn parse(
                     tasks.push(ParsedTask::ExecutionUnit {
                         execution_unit: execution_unit.into_boxed_str(),
                         simulation: simulation_plan,
+                        calculation,
+                        placement: task.placement.unwrap_or_default(),
                         active: task.active.unwrap_or(true),
                         state: task.state.map(String::into_boxed_str),
                         timeout,
@@ -656,7 +666,7 @@ pub(crate) fn parse(
                     return Err(ConfigError::invalid(
                         path,
                         pointer,
-                        "a task must declare exactly `execution_unit`, `program`, or `python`; optional `active` and `state` are valid only for an execution unit, top-level `args` only for a program, and `seed` only for a program or Python task",
+                        "choose exactly one simulation, calculation, program or python task with valid options",
                     ));
                 }
             }
@@ -887,7 +897,9 @@ struct RawTask {
     #[serde(default)]
     artifacts: crate::artifact::ArtifactDeclarations,
     #[serde(default)]
-    execution_unit: Option<String>,
+    calculation: Option<String>,
+    #[serde(default)]
+    placement: Option<crate::Placement>,
     #[serde(default)]
     simulation: Option<String>,
     #[serde(default)]

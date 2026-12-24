@@ -1,10 +1,50 @@
 # Qualification
 
+For the schema 3 upgrade, follow the [workload architecture and migration contract](workload-architecture.md).
+
 See [the 0.18.1 qualification](patch-0.18.1-validation.md),
 [the original 0.18 qualification](release-0.18-validation.md),
 [the 0.17.1 patch record](patch-0.17.1-validation.md) and
 [the generation upgrade record](upgrade-validation.md) for observed results
 and the limits of provider qualification.
+
+## Workload upgrade
+
+These results cover Workflow 0.20.0 and the staged-compute 0.3.1 resource
+guard described in the [architecture](workload-architecture.md).
+They apply to the [12 design decisions](workload-refactor.md).
+
+| Check | Observed result |
+| --- | --- |
+| Feature selection | All 13 builds in `scripts/check_features.py` passed. Generic and native builds excluded staged-compute. Protocol, client and dashboard builds kept their lightweight dependency graphs. |
+| Workflow Rust | 100 focused library tests passed with both adapters. Five relevant tests also passed with only the staged adapter. Eight public API tests and three doctests passed. |
+| Python | 22 reader and utility tests passed against the rebuilt companion on Python 3.14. |
+| Staged compute | Two resource guard tests passed without parallel support. Eight guard, placement and portability tests passed with parallel support. |
+| Static checks | Formatting, workspace Clippy across all targets and features, rustdoc with warnings denied and documentation checks passed. |
+
+The [oscillator](../examples/oscillator/README.md) completed preflight and local
+execution in native, staged-only and mixed builds. The [Python comparison](../examples/oscillator/verify.py)
+found identical seeds, initial state, eight position samples and six energy
+samples. Both staged evolutions recorded 20 confirmed steps on one CPU worker.
+The committed artifacts matched their recorded byte lengths and hashes.
+
+Focused tests covered typed calculation handoff and reuse, stalled calculations,
+failed publication, independent ensemble stops, grouped observations, empty
+events and corrupt streams. A retained plan held its admission until the last
+owner dropped. A detached checkpoint resumed under a fresh grant and rejected
+an incompatible schema. A failed host batch retained 11 confirmed steps. A
+mock device failure prevented observation and checkpointing of invalid state.
+
+These cases exercise requirements drawn from downstream projects. The projects
+themselves were neither migrated nor run. Full campaign and provider tests,
+physical GPU runs, performance measurements and stress tests remain separate
+qualification work.
+
+The release builds use Rust 1.97 and registry dependencies. Python stages require
+the 0.8 companion. The prerequisite check accepts stable 0.8 patch versions and
+rejects 0.7, prereleases and local version suffixes.
+
+## Full qualification procedure
 
 Use Linux, Rust 1.97+ and Python 3.14+ with a freshly built native companion and
 numpy/threadpoolctl installed. Socket/provider/PTY tests need local networking and

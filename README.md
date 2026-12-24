@@ -2,10 +2,8 @@
 
 Scientific Workflow runs configuration-driven scientific studies with linked Rust
 models, external programs, Python analysis, verified recordings, and reproducible
-retention. Current releases are Rust 0.19.0 and Python 0.7.2. The Rust 0.17 /
-Python 0.7 generation is **fully breaking**.
-Read [package migration](docs/migration-0.18.md) and
-[configuration migration](docs/migration.md) before upgrading an existing application.
+retention. Rust 0.20.0 and Python 0.8.0 use **study schema 3** and version 4
+task receipts. Read the [migration guide](docs/migration.md) before upgrading.
 One `scientific-workflow` package now contains the runtime, protocol, client, CLI,
 dashboard and native Python bridge. Cargo features select capabilities; the
 procedural macro remains a separate implementation crate.
@@ -19,14 +17,12 @@ study/wf_configs/
 └── parameters.json  constants and sweeps
 ```
 
-A model-linked application calls `scientific_workflow::run(&Path)`.
-Prefer deferred `#[simulation]` models with study-owned
-`run_until` and `record` declarations; start with the
-[model authoring guide](docs/guide/5-scientific-models.md).
-Registered `ExecutionUnit` implementations
-remain the advanced path for ensembles and custom coordination. Workflow owns scheduling,
-recording, capture, recovery, and storage. Physics in Parallel remains a numerical
-library consumed by application models.
+This checkout implements **study schema 3**. Register a `Calculation` for a
+result or a `Simulation` for an evolving model. Native support is enabled by
+default. Add the Cargo feature `staged-suite` for staged programs. The
+[oscillator example](examples/oscillator/README.md) runs the same study with
+either adapter or both together. See [workload architecture](docs/workload-architecture.md)
+for the Cargo feature matrix and [migration](docs/migration.md) for the breaking changes.
 
 ```sh
 cargo build --workspace --features scientific-workflow/full --locked

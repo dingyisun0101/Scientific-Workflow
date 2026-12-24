@@ -1,0 +1,7 @@
+{
+  "threads": 1,
+  "compute": {"mode": "auto"},
+  "interface": "headless",
+  "storage": {"backend": "filesystem", "root": "/tmp/workflow-examples/oscillator/results"},
+  "workspace": {"root": "/tmp/workflow-examples/oscillator/work", "max_bytes": 1073741824}
+}

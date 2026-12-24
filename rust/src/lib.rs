@@ -1,17 +1,17 @@
 //! Scientific Workflow: feature-selected execution, verified artifacts and socket tools.
 //!
-//! Default features are `runtime` and `macros`. Use `default-features = false`
+//! Default features are `runtime`, `native` and `macros`. Use `default-features = false`
 //! with `client` for a lightweight socket SDK, or `protocol` for wire types only.
 //! `cli` builds `workflow`; `dashboard` builds `workflow-dashboard` without the
 //! engine when defaults are disabled. `full` includes all Rust tools. `python`
 //! builds the native companion from this same package. The standalone procedural
 //! macro implementation remains an optional dependency behind `macros`.
 //!
-//! Scientific applications register execution units and call `run(Path::new("."))`.
+//! Scientific applications register simulations or calculations and call `run(Path::new("."))`.
 //! Inputs use `wf_configs/study.json`, `runtime.json`, and `parameters.json`.
-//! Execution, storage and scientific contracts are unchanged by package consolidation.
+//! Use study schema 3. Enable the optional `staged-suite` feature for staged models.
 
-#![cfg_attr(feature = "macros", doc = include_str!("unit-authoring.md"))]
+#![cfg_attr(all(feature = "macros",feature="native"), doc = include_str!("unit-authoring.md"))]
 #![deny(missing_docs, rustdoc::broken_intra_doc_links)]
 
 extern crate self as scientific_workflow;
@@ -65,16 +65,23 @@ pub use engine::RunHandle;
 #[cfg(feature = "runtime")]
 pub use error::WorkflowError;
 #[cfg(feature = "macros")]
-pub use scientific_workflow_macros::{execution_unit, simulation};
+pub use scientific_workflow_macros::{calculation, simulation};
 #[cfg(feature = "runtime")]
 pub use task::{
-    BackendEnvironment, BackendOptions, ComputeRequirement, CpuAllocation, ExecutionUnit,
-    GpuAllocation, InitializationContext, MemberCompletion, MemberView, SeedError, UnitResult,
+    BackendEnvironment, BackendOptions, Calculation, CalculationStep, ComputeRequirement,
+    CpuAllocation, Device, GpuAllocation, InitializationContext, MemberCompletion, MemberView,
+    Placement, SeedError, UnitResult,
 };
 
+#[cfg(feature = "native")]
+pub use task::StateSimulation;
 /// Deferred scientific models and their backend-independent execution protocol.
 #[cfg(feature = "runtime")]
 pub use task::simulation;
+#[cfg(feature = "native")]
+pub mod native;
+#[cfg(feature = "staged-suite")]
+pub mod staged;
 
 /// Starts an independent engine for the input folder after complete validation and capture.
 ///
@@ -145,7 +152,7 @@ pub fn open_run(
 #[doc(hidden)]
 #[cfg(feature = "runtime")]
 pub mod __private {
-    pub use crate::task::ExecutionUnitRegistration;
+    pub use crate::task::WorkloadRegistration;
     pub use inventory;
 }
 

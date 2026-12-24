@@ -462,6 +462,16 @@ fn transitive_dependencies<'a>(
 
 pub(super) fn dependency_workload(kind: &TaskRunKind) -> serde_json::Value {
     match kind {
+        TaskRunKind::Calculation {
+            execution_unit,
+            members,
+        } => serde_json::json!({
+            "kind":"calculation","execution_unit":execution_unit,
+            "members":members.iter().map(|member|serde_json::json!({
+                "artifacts":crate::workspace::locator_for(&member.output_directory),
+                "identity":member.identity,"output_directory":member.output_directory,"sha256":member.sha256
+            })).collect::<Vec<_>>()
+        }),
         TaskRunKind::ExecutionUnit {
             execution_unit,
             members,

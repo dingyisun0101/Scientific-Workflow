@@ -11,7 +11,7 @@ mod compilation;
 mod error;
 mod plan;
 
-#[cfg(test)]
+#[cfg(all(test, feature = "native", feature = "macros"))]
 #[path = "study/tests/study_workflow.rs"]
 mod study_workflow_tests;
 

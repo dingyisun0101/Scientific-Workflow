@@ -2,17 +2,19 @@
 
 use super::{RunningSimulation, Simulation, recording::RecordingPlan};
 use crate::{
-    ExecutionUnit, InitializationContext, MemberCompletion, MemberView, UnitResult,
+    InitializationContext, MemberCompletion, MemberView, UnitResult,
     config::ResolvedExecutionUnitParameters,
     observation::BoundObservationPlan,
     state::{SystemState, SystemStateSchema},
+    task::execution::LiveSimulation,
 };
 
 /// Owns the live model and a disposable projection of observations due now.
 pub(in crate::task) struct SimulationExecution<Model: Simulation> {
-    simulation_identity: Box<str>,
+    identities: Vec<Box<str>>,
+    complete: Vec<bool>,
     running_simulation: Model::Running,
-    observation_state: SystemState,
+    projections: Vec<SystemState>,
     recording_plan: RecordingPlan,
 }
 
@@ -41,83 +43,146 @@ pub(in crate::task) fn initialize_simulation<Model: Simulation>(
     let recording_plan = RecordingPlan::bind(recording_plan, schema)?;
     let simulation = Model::define(scientific_parameters)?;
     let running_simulation = simulation.start(initialization)?;
-    if running_simulation.time().iteration() > recording_plan.target_iteration {
-        return Err("initial simulation iteration exceeds run_until.iteration".into());
+    let count = running_simulation.member_count();
+    let mut identities = Vec::with_capacity(count);
+    let mut projections = Vec::with_capacity(count);
+    let mut seen = std::collections::HashSet::new();
+    for i in 0..count {
+        let id = running_simulation
+            .member_identity(i)
+            .or_else(|| (count == 1).then(|| task_parameters.execution_unit()))
+            .ok_or("missing ensemble member identity")?;
+        if id.trim() != id || id.is_empty() || !seen.insert(id) {
+            return Err("invalid or duplicate simulation identity".into());
+        }
+        identities.push(id.into());
+        projections.push(schema.create_empty_state(running_simulation.member_time(i)));
     }
-    let observation_state = schema.create_empty_state(running_simulation.time());
     let mut execution = SimulationExecution {
-        simulation_identity: task_parameters.execution_unit().into(),
+        identities,
+        projections,
+        complete: vec![false; count],
         running_simulation,
-        observation_state,
         recording_plan,
     };
-    execution.refresh_observations(true)?;
+    execution.refresh(true, 0)?;
     Ok(execution)
 }
 
 impl<Model: Simulation> SimulationExecution<Model> {
-    /// Replaces the ephemeral projection; unrequested full state is never copied.
-    fn refresh_observations(&mut self, initial: bool) -> UnitResult {
-        let simulation_time = self.running_simulation.time();
-        let terminal = simulation_time.iteration() == self.recording_plan.target_iteration;
-        self.observation_state.clear_all_payloads();
-        self.observation_state.replace_time(simulation_time);
-        for observable in
-            self.recording_plan
-                .due_observables(simulation_time.iteration(), initial, terminal)
-        {
-            let measurement = self.running_simulation.observe(observable)?;
-            self.observation_state
-                .insert_measurement(observable, measurement)?;
+    #[cfg(test)]
+    pub(super) fn model(&mut self) -> &mut Model::Running {
+        &mut self.running_simulation
+    }
+
+    fn refresh(&mut self, initial: bool, limit: u64) -> UnitResult {
+        let model = &self.running_simulation;
+        if model.member_count() != self.identities.len() {
+            return Err("simulation membership changed".into());
+        }
+        let mut requests = Vec::new();
+        for (index, state) in self.projections.iter_mut().enumerate() {
+            let member = self.identities[index].as_ref();
+            if model
+                .member_identity(index)
+                .unwrap_or(if self.identities.len() == 1 {
+                    member
+                } else {
+                    ""
+                })
+                != member
+            {
+                return Err("simulation member identity changed".into());
+            }
+            let time = model.member_time(index);
+            let now = time.iteration();
+            let previous = state.time();
+            let target = self.recording_plan.target_iteration;
+            let terminal = model.finished(index) || now == target;
+            if self.complete[index] {
+                if time != previous || !terminal {
+                    return Err("completed member changed".into());
+                }
+                continue;
+            }
+            if now > target
+                || now
+                    .checked_sub(previous.iteration())
+                    .is_none_or(|n| n > limit)
+            {
+                return Err("simulation crossed a sampling or advancement boundary".into());
+            }
+            let stationary = !initial && now == previous.iteration();
+            if stationary {
+                if time != previous {
+                    return Err("coordinate changed without advancing iteration".into());
+                }
+                if !terminal {
+                    continue;
+                }
+            }
+            self.complete[index] = terminal;
+            if !stationary {
+                state.clear_all_payloads();
+            }
+            state.replace_time(time);
+            for observable in self.recording_plan.due_observables(now, initial, terminal) {
+                if stationary && state.contains_payload(observable)? {
+                    continue;
+                }
+                requests.push(super::ObservationRequest {
+                    index,
+                    member,
+                    time,
+                    observable,
+                })
+            }
+        }
+        if requests.is_empty() {
+            return Ok(());
+        }
+        let results = model.collect(&requests)?;
+        if results.len() != requests.len() {
+            return Err("incomplete simulation observation batch".into());
+        }
+        for (expected, response) in requests.iter().zip(results) {
+            if expected != &response.request {
+                return Err("mismatched observation identity".into());
+            }
+            self.projections[expected.index]
+                .insert_measurement(expected.observable, response.value)?;
         }
         Ok(())
     }
 }
 
-impl<Model: Simulation> ExecutionUnit for SimulationExecution<Model> {
-    type Constants = Model::Parameters;
-    const COMPUTE: crate::ComputeRequirement = Model::COMPUTE;
-    const THREAD_COUNT_INVARIANT: bool = Model::THREAD_COUNT_INVARIANT;
-
-    fn standard_state_schema() -> Option<crate::state::StateSchemaProvider> {
-        Some(Model::observation_schema())
-    }
-
-    fn initialize(
-        _: Self::Constants,
-        _: &SystemStateSchema,
-        _: &InitializationContext,
-    ) -> UnitResult<Self> {
-        Err("simulation initialization requires its registered run declaration".into())
-    }
-
+impl<Model: Simulation> LiveSimulation for SimulationExecution<Model> {
     fn member_count(&self) -> usize {
-        1
+        self.projections.len()
     }
 
     fn member(&self, index: usize) -> Option<MemberView<'_>> {
-        (index == 0).then(|| {
-            MemberView::new(
-                &self.simulation_identity,
-                &self.observation_state,
-                (self.observation_state.time().iteration() == self.recording_plan.target_iteration)
-                    .then_some(MemberCompletion::without_reason()),
-                Some(self.recording_plan.target_iteration),
-            )
-        })
+        Some(MemberView::new(
+            self.identities.get(index)?,
+            &self.projections[index],
+            self.complete[index].then(MemberCompletion::without_reason),
+            Some(self.recording_plan.target_iteration),
+        ))
     }
 
     fn step(&mut self) -> UnitResult {
-        let previous_iteration = self.running_simulation.time().iteration();
-        self.running_simulation.advance()?;
-        let next_iteration = self.running_simulation.time().iteration();
-        if previous_iteration.checked_add(1) != Some(next_iteration)
-            || next_iteration > self.recording_plan.target_iteration
-        {
-            return Err(
-                "a simulation advance must complete exactly one iteration within run_until".into(),
-            );
+        let limit = self
+            .projections
+            .iter()
+            .enumerate()
+            .filter(|(i, _)| !self.complete[*i])
+            .fold(self.running_simulation.batch_limit(), |cap, (_, state)| {
+                cap.min(self.recording_plan.limit(state.time().iteration()))
+            });
+        if limit == 0 {
+            return Err("simulation batch limit must be positive".into());
         }
-        self.refresh_observations(false)
+        self.running_simulation.advance_by(limit)?;
+        self.refresh(false, limit)
     }
 }

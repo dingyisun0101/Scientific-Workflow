@@ -23,6 +23,11 @@ pub(crate) const SEED_DERIVATION_ALGORITHM: &str = "scientific-workflow.seed.v1"
 /// without counters or request-order dependence and records successful
 /// requests with the affected member's output metadata.
 pub struct InitializationContext {
+    // A backend can retain one reusable environment across member factories.
+    environment: Mutex<Option<Box<dyn std::any::Any + Send + Sync>>>,
+    adapter: &'static str,
+    placement: crate::Placement,
+    evidence: std::sync::Arc<Mutex<Vec<Value>>>,
     master_seed: Option<u64>,
     replicate_ordinal: u64,
     task_identity: Box<str>,
@@ -59,6 +64,10 @@ impl InitializationContext {
         dependencies: Value,
     ) -> Self {
         Self {
+            environment: Default::default(),
+            adapter: "native",
+            placement: crate::Placement::Auto,
+            evidence: Default::default(),
             master_seed,
             replicate_ordinal,
             task_identity: task_identity.into(),
@@ -70,6 +79,70 @@ impl InitializationContext {
             gpu_allocation: None,
             backend_environment: Mutex::new(None),
         }
+    }
+
+    /// Share one initialized backend environment across coordinated members.
+    /// Store cloneable handles to resources. Live thread-affine runs stay with the model.
+    pub fn shared_environment<T: Clone + Send + Sync + 'static>(
+        &self,
+        create: impl FnOnce() -> UnitResult<T>,
+    ) -> UnitResult<T> {
+        let mut slot = self
+            .environment
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        if let Some(environment) = slot.as_ref() {
+            return environment
+                .downcast_ref::<T>()
+                .cloned()
+                .ok_or_else(|| "workload already initialized another backend environment".into());
+        }
+        let environment = create()?;
+        *slot = Some(Box::new(environment.clone()));
+        Ok(environment)
+    }
+
+    pub(crate) fn with_adapter(mut self, adapter: &'static str) -> Self {
+        self.adapter = adapter;
+        self
+    }
+    pub(crate) fn adapter(&self) -> &'static str {
+        self.adapter
+    }
+
+    pub(crate) fn with_placement(mut self, placement: crate::Placement) -> Self {
+        self.placement = placement;
+        self
+    }
+
+    pub(crate) fn verify_placement(&self) -> UnitResult {
+        if matches!(
+            self.placement,
+            crate::Placement::Require(crate::Device::Gpu | crate::Device::Mixed)
+        ) && self
+            .evidence
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .is_empty()
+        {
+            return Err("required accelerator placement has no validated plan".into());
+        }
+        Ok(())
+    }
+
+    /// Workload policy restricted by this context's admission.
+    pub fn placement(&self) -> crate::Placement {
+        self.placement
+    }
+
+    pub(crate) fn evidence(&self) -> std::sync::Arc<Mutex<Vec<Value>>> {
+        self.evidence.clone()
+    }
+    pub(crate) fn task_key(&self) -> &str {
+        &self.task_identity
+    }
+    pub(crate) fn execution_key(&self) -> &str {
+        &self.execution_unit_key
     }
 
     /// Attaches the runtime-owned reservation after task admission.
@@ -413,11 +486,11 @@ pub struct MemberView<'a> {
 }
 
 impl<'a> MemberView<'a> {
-    /// Describes one member owned by an [`ExecutionUnit`].
+    /// Describes one member owned by a [`StateSimulation`].
     ///
     /// `identity` must be nonempty, contain no surrounding whitespace, and be
     /// unique within the unit. `state` must remain at the same address and use
-    /// the schema supplied to [`ExecutionUnit::initialize`]. A target, when
+    /// the schema supplied to [`StateSimulation::initialize`]. A target, when
     /// present, must not precede the state's current iteration.
     pub const fn new(
         identity: &'a str,
@@ -469,7 +542,7 @@ impl<'a> MemberView<'a> {
 /// member that was already complete. Other incomplete members may wait during a
 /// coordinated step, which permits synchronized ensembles and restored members
 /// at different iterations.
-pub trait ExecutionUnit: Send + Sized + 'static {
+pub trait StateSimulation: Send + Sized + 'static {
     /// One complete set of constants supplied by Config.
     type Constants: DeserializeOwned + 'static;
 

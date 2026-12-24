@@ -1,5 +1,27 @@
 # Current package migration
 
+## Move from study schema 2 to 3
+
+1. Update the runner and the study together. Use schema 3 and retain the
+   existing keys in `parameters.json`. Keep phase, member and seed identities.
+2. For state-backed models replace `impl ExecutionUnit` with `impl StateSimulation`,
+   `#[execution_unit("key")]` with `#[simulation("key")]` and the task selector
+   `execution_unit` with `simulation`. Keep the existing schema and preflight plan.
+3. For deferred models use `Simulation` with `run_until` and `record`. For a
+   standalone result implement `Calculation` and use `{"calculation":"key"}`.
+   A result has no iteration. Replace recording reads for those producers
+   with `dependencies.calculations().one()?.result::<T>()?`.
+4. Native support is on by default. Enable `staged-suite` for staged workloads and
+   add `staged` as the second argument of the attribute on their implementation.
+   Use [the registry dependency](workload-architecture.md#dependency-direction)
+   and remove the development workspace override for staged-compute.
+   Install the matching Python 0.8 companion for Python stages.
+5. Rebuild and run preflight with the linked runner. Use fresh v4 receipts.
+   Historical recording v7/v8 and NPY v3 readers remain available. Never
+   relabel an existing receipt. See [workload results](../protocol/workload-results.md).
+
+## Historical package migrations
+
 For 0.17 to 0.18, first follow [feature-selected packaging](migration-0.18.md).
 The configuration and data format generations described below are unchanged.
 

@@ -1,0 +1,14 @@
+[package]
+name = "workflow-oscillator"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[features]
+default = ["native"]
+native = ["scientific-workflow/native"]
+staged-suite = ["scientific-workflow/staged-suite"]
+
+[dependencies]
+scientific-workflow = { path = "../../rust", default-features = false, features = ["macros"] }
+serde = { version = "1.0.229", features = ["derive"] }

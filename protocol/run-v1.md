@@ -8,12 +8,12 @@ tree; effective inputs and frozen software/data/environment comprise reproductio
 Only manifests and commit records establish destination availability; the registry
 is a rebuildable summary.
 
-Task result scientific-workflow-task-result.v3 identifies task/configuration,
+Task result scientific-workflow-task-result.v4 identifies task/configuration,
 resolved input anchors, software hashes, capture identity, output directory,
 workload summary and exact output inventory. Output publication/readback precede
 receipt publication. Successful siblings commit independently of phase success.
 Reuse verifies scientific compatibility and every output. Missing active task
-receipts rerun from the beginning. Input checksum anchors require v3 receipts.
+receipts rerun from the beginning. Input checksum anchors require v4 receipts.
 
 Every run persists ordered event-N.json segments and status.json using socket
 status/event structures. Terminal outcome is distinct from current liveness and

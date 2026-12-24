@@ -13,7 +13,9 @@ use crate::runtime::{
 };
 use crate::state::{StateTime, SystemState, SystemStateSchema};
 use crate::study::StudyPlan;
-use crate::task::{ExecutionUnit, InitializationContext, MemberCompletion, MemberView, UnitResult};
+use crate::task::{
+    InitializationContext, MemberCompletion, MemberView, StateSimulation, UnitResult,
+};
 
 use super::execution::task_exceeded_timeout;
 
@@ -178,7 +180,7 @@ impl Project {
             .as_object_mut()
             .expect("runtime test study is an object")
             .entry("workflow_schema")
-            .or_insert(2.into());
+            .or_insert(3.into());
         study
             .as_object_mut()
             .expect("runtime test study is an object")
@@ -257,8 +259,8 @@ struct PanicAfterBeginUnit {
     state: SystemState,
 }
 
-#[scientific_workflow::execution_unit("runtime-panic-after-begin")]
-impl ExecutionUnit for PanicAfterBeginUnit {
+#[scientific_workflow::simulation("runtime-panic-after-begin")]
+impl StateSimulation for PanicAfterBeginUnit {
     const THREAD_COUNT_INVARIANT: bool = true;
 
     type Constants = PanicConstants;
@@ -297,8 +299,8 @@ struct SlowUnit {
     sleep: Duration,
 }
 
-#[scientific_workflow::execution_unit("runtime-slow")]
-impl ExecutionUnit for SlowUnit {
+#[scientific_workflow::simulation("runtime-slow")]
+impl StateSimulation for SlowUnit {
     const THREAD_COUNT_INVARIANT: bool = true;
 
     type Constants = SlowConstants;
@@ -354,8 +356,8 @@ struct ThreadPoolUnit {
     expected_threads: usize,
 }
 
-#[scientific_workflow::execution_unit("runtime-thread-pool")]
-impl ExecutionUnit for ThreadPoolUnit {
+#[scientific_workflow::simulation("runtime-thread-pool")]
+impl StateSimulation for ThreadPoolUnit {
     const THREAD_COUNT_INVARIANT: bool = true;
 
     type Constants = ThreadPoolConstants;
@@ -408,8 +410,8 @@ fn ensure_thread_count(expected: usize) -> UnitResult {
     }
 }
 
-#[scientific_workflow::execution_unit("runtime-ensemble")]
-impl ExecutionUnit for RuntimeEnsemble {
+#[scientific_workflow::simulation("runtime-ensemble")]
+impl StateSimulation for RuntimeEnsemble {
     const THREAD_COUNT_INVARIANT: bool = true;
 
     type Constants = PanicConstants;
@@ -458,7 +460,7 @@ impl ExecutionUnit for RuntimeEnsemble {
 }
 
 fn execution_unit_study(execution_unit: &str, timeout_ms: Option<u64>) -> serde_json::Value {
-    let mut task = serde_json::json!({"execution_unit": execution_unit, "state": "value"});
+    let mut task = serde_json::json!({"simulation": execution_unit, "state": "value"});
     if let Some(timeout_ms) = timeout_ms {
         task["timeout_ms"] = timeout_ms.into();
     }
@@ -1390,7 +1392,7 @@ fn reuse_requires_current_receipts_even_when_legacy_summaries_exist() {
         serde_json::json!({
             "paths":{"states":{"value":"wf_configs/states/value.json"}},
             "phases":{
-                "simulate":{"tasks":[{"execution_unit":"runtime-slow","state":"value"}]},
+                "simulate":{"tasks":[{"simulation":"runtime-slow","state":"value"}]},
                 "consume":{"after":["simulate"],"tasks":[{"program":"/bin/true"}]}
             }
         }),
@@ -1434,7 +1436,7 @@ fn reuse_requires_current_receipts_even_when_legacy_summaries_exist() {
 fn reuse_rejects_modified_stored_inputs_for_program_and_execution_unit_tasks() {
     for unit in [false, true] {
         let producer = if unit {
-            serde_json::json!({"execution_unit":"runtime-slow","state":"value"})
+            serde_json::json!({"simulation":"runtime-slow","state":"value"})
         } else {
             serde_json::json!({"program":"/bin/true"})
         };
@@ -1588,3 +1590,6 @@ fn reuse_cannot_mix_stale_results_with_rerun_prerequisites() {
         1
     );
 }
+
+#[path = "workloads.rs"]
+mod workloads;

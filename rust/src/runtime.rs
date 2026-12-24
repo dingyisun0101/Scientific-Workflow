@@ -21,7 +21,7 @@ mod resources;
 mod reuse;
 mod summary;
 
-#[cfg(test)]
+#[cfg(all(test, feature = "native", feature = "macros"))]
 #[path = "runtime/tests/runtime_workflow.rs"]
 pub(crate) mod runtime_workflow_tests;
 
@@ -40,6 +40,6 @@ pub(crate) use control::RunControl;
 
 pub(crate) use program::check_prerequisites;
 
-#[cfg(test)]
+#[cfg(all(test, feature = "native", feature = "macros"))]
 #[path = "runtime/tests/reuse_npy_filters.rs"]
 mod reuse_npy_filter_tests;

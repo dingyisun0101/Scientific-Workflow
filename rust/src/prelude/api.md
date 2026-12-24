@@ -1,6 +1,6 @@
 # Prelude API
 
-This guide documents the `scientific-workflow` 0.19.0 subsystem contract.
+This guide documents the `scientific-workflow` 0.20.0 subsystem contract.
 
 `scientific_workflow::prelude::*` is the single ordinary execution-unit
 authoring import. It owns no behavior and importing it performs no IO,
@@ -10,8 +10,8 @@ registration discovery, or runtime initialization.
 
 It re-exports exactly:
 
-- crate entry and registration: `run`, `execution_unit`, and `WorkflowError`;
-- unit contracts: `ExecutionUnit`, `InitializationContext`,
+- crate entry and registration: `run`, `simulation`, `calculation`, and `WorkflowError`;
+- unit contracts: `Calculation`, `CalculationStep`, `Simulation`, `RunningSimulation`, `StateSimulation` (native), `InitializationContext`,
   `MemberCompletion`, `MemberView`, `SeedError`, and `UnitResult`;
 - state contracts: `StateError`, `StateSeriesError`, `PayloadInsertError`,
   `StateSeriesPushError`, `StateTime`, `SystemStateSchema`, `SystemState`, and
@@ -48,8 +48,8 @@ struct Constants { initial: u64, steps: u64 }
 
 struct ExampleUnit { state: SystemState, target: u64 }
 
-#[scientific_workflow::execution_unit("example")]
-impl ExecutionUnit for ExampleUnit {
+#[scientific_workflow::simulation("example")]
+impl StateSimulation for ExampleUnit {
     type Constants = Constants;
 
     fn initialize(

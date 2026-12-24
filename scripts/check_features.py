@@ -15,7 +15,7 @@ def cargo(*args):
     )
 
 
-for feature in ("", "protocol", "client", "runtime", "macros", "cli", "dashboard", "full", "python"):
+for feature in ("", "protocol", "client", "runtime", "native", "native,macros", "staged-suite,macros", "native,staged-suite,macros", "macros", "cli", "dashboard", "full", "python"):
     args = ["check", "-p", "scientific-workflow", "--no-default-features"]
     if feature:
         args += ["--features", feature]
@@ -40,3 +40,14 @@ packages = {line.split()[0] for line in tree.splitlines()}
 assert not packages & {"scientific-workflow-protocol", "scientific-workflow-client",
                        "scientific-workflow-cli", "scientific-workflow-dashboard", "scientific-workflow-python"}
 print("No fragmented Workflow packages remain in the full dependency graph.")
+
+for features in ("runtime", "native,macros", "staged-suite,macros", "native,staged-suite,macros"):
+    tree = cargo("tree", "-p", "scientific-workflow", "--no-default-features",
+                 "--features", features, "--edges", "normal", "--prefix", "none")
+    packages = {line.split()[0] for line in tree.splitlines()}
+    assert ("staged-compute" in packages) == ("staged-suite" in features), features
+    assert not packages & {"staged-math", "staged-physics"}, features
+
+for source in (ROOT / "rust/src").rglob("*.rs"):
+    if "staged" not in source.parts and source.name != "staged.rs":
+        assert "staged_compute" not in source.read_text(), source

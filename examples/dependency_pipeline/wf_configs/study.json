@@ -1,5 +1,5 @@
 {
-  "workflow_schema": 2,
+  "workflow_schema": 3,
   "paths": {
     "states": {
       "value": "wf_configs/states/value.json"
@@ -9,7 +9,7 @@
     "initialize": {
       "tasks": [
         {
-          "execution_unit": "initialize",
+          "simulation": "initialize",
           "state": "value",
           "resources": {
             "threads": 1
@@ -23,7 +23,7 @@
       ],
       "tasks": [
         {
-          "execution_unit": "simulation",
+          "simulation": "simulation",
           "state": "value",
           "resources": {
             "threads": 1

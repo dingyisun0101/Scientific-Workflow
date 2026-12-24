@@ -1,5 +1,7 @@
 # Task dependency API
 
+For the schema 3 upgrade, follow the [workload architecture and migration contract](../../../../docs/workload-architecture.md).
+
 ## Basic API
 
 Canonical module: `scientific_workflow::task::dependencies`. Task owns the
@@ -16,10 +18,17 @@ or copy its path to retain it. No dependency on Runtime summary types exists.
 | `from_json(Value) -> Result<Self, DependencyError>` | Own and structurally validate a snapshot; no filesystem access |
 | `load(&Path) -> Result<Self, DependencyError>` | Verify both task inputs using the sibling checksum sidecar, then validate canonical dependency JSON |
 | `from_env() -> Result<Self, DependencyError>` | Load WORKFLOW_DEPENDENCIES_PATH; no cwd discovery |
+| `calculations() -> Selection<CalculationDependency>` | Verified result envelopes with no clock |
 | `recordings() -> Selection<RecordingDependency>` | Completed execution-unit member recordings |
 | `programs() -> Selection<ProgramDependency>` | External and Python program artifacts |
 | `npy_batches() -> Selection<NpyDependency>` | Aggregate converted batches |
 | `raw_json() -> &Value` | Borrow all original metadata, including extensions |
+
+For a calculation call `result::<T>()` to verify and decode its value.
+For single-field simulation streams use `latest::<T>(stream, field)` or
+`visit::<T>(stream, field, callback)`. A successful visitor return confirms
+the entire stream. Callback input includes the scientific time and a borrowed
+value. Multi-field streams use the decoder registry and `visit_stream`.
 
 Every result exposes `phase() -> &str`, `task() -> &str`, and `directory() -> &Path`.
 `RecordingDependency` additionally exposes `execution_unit() -> &str`,

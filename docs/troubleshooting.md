@@ -2,8 +2,8 @@
 
 | Symptom | Action |
 | --- | --- |
-| Unknown field or workflow_schema 1 rejected | Follow migration.md; split runtime policy and upgrade to schema 2. |
-| Unknown execution_unit in generic CLI | Supply the executable that links that registration with --runner. |
+| Unknown field or workflow_schema 1 or 2 rejected | Follow migration.md; split runtime policy and upgrade to schema 3. |
+| Unknown calculation or simulation in generic CLI | Supply the executable that links that registration with --runner. |
 | Start succeeded but science failed | Read actual wait outcome and durable failure/event evidence. |
 | Dashboard disappeared | Attach another to the same socket; engine ownership is independent. |
 | Socket unavailable, durable status says running | Treat it as a stale observation; inspect engine.log and recover committed tasks into a new run. |

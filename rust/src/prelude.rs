@@ -9,13 +9,15 @@ pub use crate::state::{
     SystemState, SystemStateSchema,
 };
 pub use crate::{
-    BackendEnvironment, BackendOptions, ComputeRequirement, CpuAllocation, ExecutionUnit,
-    GpuAllocation, InitializationContext, MemberCompletion, MemberView, SeedError, UnitResult,
-    WorkflowError, run,
+    BackendEnvironment, BackendOptions, Calculation, CalculationStep, ComputeRequirement,
+    CpuAllocation, Device, GpuAllocation, InitializationContext, MemberCompletion, MemberView,
+    Placement, SeedError, UnitResult, WorkflowError, run,
 };
 
+#[cfg(feature = "native")]
+pub use crate::StateSimulation;
 #[cfg(feature = "macros")]
-pub use crate::execution_unit;
+pub use crate::calculation;
 
 // Simulation authors use a reusable adapter rather than implementing task machinery.
 #[cfg(feature = "macros")]

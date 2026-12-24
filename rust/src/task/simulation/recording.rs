@@ -54,8 +54,19 @@ impl RecordingPlan {
         }
         Ok(Self {
             target_iteration: declaration.run_until.iteration,
-            observations: BoundObservationPlan::bind(ObservationPlan::streams(streams)?, schema)?,
+            observations: BoundObservationPlan::bind(ObservationPlan::streams(streams)?, schema)?
+                .projected(),
         })
+    }
+
+    pub(super) fn limit(&self, now: u64) -> u64 {
+        self.observations
+            .streams()
+            .iter()
+            .filter_map(|stream| stream.every_iterations())
+            .fold(self.target_iteration - now, |limit, n| {
+                limit.min(n - now % n)
+            })
     }
 
     /// Uses Observation's bound cadence rather than maintaining a second sampler.
@@ -68,11 +79,7 @@ impl RecordingPlan {
         self.observations
             .streams()
             .iter()
-            .filter(move |stream| {
-                terminal
-                    || stream.includes(iteration)
-                    || (initial && stream.every_iterations().is_none())
-            })
+            .filter(move |stream| stream.due(iteration, initial, terminal))
             .map(|stream| stream.name())
     }
 }

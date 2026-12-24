@@ -1,4 +1,4 @@
-# Task input snapshots v1 and completion receipts v2
+# Task input snapshots v1 and completion receipts v4
 
 ## Ownership
 
@@ -44,7 +44,7 @@ snapshot and has no immutable snapshot checksum.
 ## Program metadata and receipts
 
 Program metadata uses `scientific-workflow-program-v2`. Completed-task receipts
-use `scientific-workflow-task-result.v3`. Both carry required `inputs` with
+use `scientific-workflow-task-result.v4`. Both carry required `inputs` with
 the same `config` and `dependencies` descriptors as the input manifest.
 These authorities MUST agree with the manifest and original in-memory
 references while a task is running. Snapshot files are never rewritten to make
@@ -71,7 +71,7 @@ recorded identity; source-code contents are not hashed.
 
 ## Version boundary
 
-Workflow-controlled reuse accepts only current v2 receipts/program metadata.
+Workflow-controlled reuse accepts only current v4 receipts and v2 program metadata.
 It does not import missing/legacy completion evidence or retroactively hash old
 snapshots. Historical results remain application-owned inputs for downstream
 readers. Raw recordings keep their separate v7/v8 structural contract.

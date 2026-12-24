@@ -9,8 +9,8 @@ struct Counter {
     state: SystemState,
     steps: u64,
 }
-#[scientific_workflow::execution_unit("counter")]
-impl ExecutionUnit for Counter {
+#[scientific_workflow::simulation("counter")]
+impl StateSimulation for Counter {
     type Constants = Constants;
     const THREAD_COUNT_INVARIANT: bool = true;
     fn preflight(c: &Constants, _: &SystemStateSchema) -> UnitResult<ObservationPlan> {

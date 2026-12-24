@@ -62,7 +62,7 @@ mod unix {
     fn changed_npy_filters_allow_chained_upstream_reuse_but_not_changed_science() {
         let project = Project::new();
         let mut study = json!({
-            "workflow_schema": 2,
+            "workflow_schema": 3,
             "active_phases": [0],
             "threads": 2,
             "compute": {"mode": "auto"},

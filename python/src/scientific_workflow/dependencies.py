@@ -6,6 +6,8 @@ The core module has no NumPy dependency. See api.md for the complete contract.
 from __future__ import annotations
 
 import copy
+import hashlib
+from ._json import decode
 import os
 from dataclasses import dataclass
 from pathlib import Path
@@ -40,9 +42,58 @@ class RecordingDependency:
     directory: Path
     artifact_locator: dict | None = None
 
+    def _reader(self):
+        from .reader import RecordingReader
+        return RecordingReader(self.artifacts() if self.artifact_locator is not None else self.directory)
+
+    def latest(self, stream: str, field: str):
+        """Verify the last chunk of one stream."""
+        return self._reader().read_latest(stream).values[field]
+
+    def series(self, stream: str, field: str):
+        """Consume through EOF to verify the complete stream."""
+        for record in self._reader().iter_verified_records(stream):
+            yield record.iteration, record.values[field]
+
 
     def artifacts(self):
         return _open_artifacts(self.artifact_locator)
+
+
+@dataclass(frozen=True, slots=True)
+class CalculationDependency:
+    """One verified member result without a trajectory."""
+    phase: str
+    task: str
+    execution_unit: str
+    member: str
+    directory: Path
+    index: int
+    sha256: str
+    artifact_locator: dict | None = None
+
+    def artifacts(self):
+        return _open_artifacts(self.artifact_locator)
+
+    def result(self):
+        """Read through EOF, check the selected identity and return its JSON value."""
+        if self.artifact_locator is None:
+            data = (self.directory / "result.json").read_bytes()
+        else:
+            data = b"".join(self.artifacts().artifact("result.json").chunks())
+        if hashlib.sha256(data).hexdigest() != self.sha256:
+            raise DependencyError("calculation result checksum mismatch")
+        envelope = decode(data)
+        if (not isinstance(envelope, dict)
+                or envelope.get("format") != "scientific-workflow-calculation.v1"
+                or envelope.get("task") != self.task
+                or envelope.get("workload") != self.execution_unit
+                or envelope.get("member") != self.member
+                or type(envelope.get("index")) is not int
+                or envelope["index"] != self.index
+                or "value" not in envelope):
+            raise DependencyError("invalid calculation result identity")
+        return envelope["value"]
 
 
 @dataclass(frozen=True, slots=True)
@@ -77,7 +128,7 @@ def _open_artifacts(locator):
     return ArtifactSet(open_run(locator["storage"], locator["run_id"]), locator["prefix"])
 
 
-T = TypeVar("T", RecordingDependency, ProgramDependency, NpyDependency)
+T = TypeVar("T", CalculationDependency, RecordingDependency, ProgramDependency, NpyDependency)
 
 
 @dataclass(frozen=True, slots=True)
@@ -153,7 +204,7 @@ class Dependencies:
 
     def __init__(self, snapshot: object):
         self._raw = copy.deepcopy(snapshot)
-        recordings, programs, batches = [], [], []
+        recordings, programs, batches, calculations = [], [], [], []
         try:
             phases_seen = set()
             for phase in _list(self._raw):
@@ -166,15 +217,24 @@ class Dependencies:
                     directory = _path(task["output_directory"])
                     workload = task["workload"]
                     kind = _name(workload["kind"])
-                    if kind == "execution_unit":
+                    if kind in ("execution_unit", "calculation"):
                         key = _name(workload["execution_unit"])
                         members = _list(workload["members"])
                         if not members:
                             raise DependencyError("execution unit has no members")
                         members_seen = set()
-                        for member in members:
+                        for index, member in enumerate(members):
                             name = _name(member["identity"])
                             _unique(name, members_seen)
+                            if kind == "calculation":
+                                digest = member["sha256"]
+                                if ("final_iteration" in member or not isinstance(digest, str)
+                                        or len(digest) != 64 or any(c not in "0123456789abcdef" for c in digest)):
+                                    raise DependencyError("invalid calculation summary")
+                                calculations.append(CalculationDependency(
+                                    phase_name, identity, key, name, _path(member["output_directory"]),
+                                    index, digest, member.get("artifacts")))
+                                continue
                             iteration = member["final_iteration"]
                             if type(iteration) is not int or not 0 <= iteration <= 2**64 - 1:
                                 raise DependencyError("final_iteration must be a u64")
@@ -188,6 +248,7 @@ class Dependencies:
                         batches.append(NpyDependency(phase_name, identity, _path(workload["processed_directory"]), workload.get("artifacts")))
         except (KeyError, TypeError, AttributeError) as error:
             raise DependencyError(f"malformed dependency snapshot: {error}") from error
+        self._calculations = tuple(calculations)
         self._recordings, self._programs, self._batches = tuple(recordings), tuple(programs), tuple(batches)
 
     @classmethod
@@ -209,6 +270,9 @@ class Dependencies:
     def raw_json(self) -> object:
         """Return an independent JSON copy, including unknown extensions."""
         return copy.deepcopy(self._raw)
+
+    def calculations(self) -> Selection[CalculationDependency]:
+        return Selection(self._calculations)
 
     def recordings(self) -> Selection[RecordingDependency]:
         return Selection(self._recordings)

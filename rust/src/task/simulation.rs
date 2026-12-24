@@ -9,7 +9,7 @@ mod execution;
 mod recording;
 
 pub use crate::state::Measurement;
-pub use contract::{RunningSimulation, Simulation};
+pub use contract::{ObservationRequest, Observed, RunningSimulation, Simulation};
 pub(super) use execution::{SimulationExecution, initialize_simulation, preflight_simulation};
 
 #[cfg(test)]

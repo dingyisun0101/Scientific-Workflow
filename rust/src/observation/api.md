@@ -1,6 +1,8 @@
 # Observation API
 
-This guide documents the `scientific-workflow` 0.19.0 subsystem contract.
+For the schema 3 upgrade, follow the [workload architecture and migration contract](../../../docs/workload-architecture.md).
+
+This guide documents the `scientific-workflow` 0.20.0 subsystem contract.
 
 The `observation` subsystem owns application-defined scientific observation: which
 state fields belong to which logical stream, how often iteration-based streams
@@ -15,7 +17,7 @@ metadata lifecycle, recovery policy, or completed-recording handle. The
 runtime and persistence backend infer and own those concerns.
 
 An ordinary application returns its observation plan from
-`ExecutionUnit::preflight(&Constants, &SystemStateSchema)`. The trait supplies
+`StateSimulation::preflight(&Constants, &SystemStateSchema)`. The trait supplies
 `ObservationPlan::all_fields()` by default, so an execution unit implements that method only when
 field selection, named streams, cadence, or units carry scientific meaning.
 Study calls it once during preflight, trusts the unit-owned domain validation,
@@ -185,7 +187,7 @@ let plan = ObservationPlan::streams([
 ])?
 .with_physical_time_unit("s")?;
 
-// ExecutionUnit::preflight returns `plan`; Workflow infers paths,
+// StateSimulation::preflight returns `plan`; Workflow infers paths,
 // schema metadata, lifecycle, and persistence policy. The all-fields stream
 // retains every field needed for complete state reconstruction.
 # let _ = (state, plan);

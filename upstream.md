@@ -1,3 +1,11 @@
+# Workload release
+
+Rust 0.20.0 uses scientific-workflow-macros 0.3.0 and optional staged-compute
+0.3.1 from crates.io. Python 0.8.0 builds the native companion from this same
+source. See the [feature matrix](docs/workload-architecture.md), [migration
+guide](docs/migration.md) and [focused checks](docs/tests.md#workload-upgrade).
+Earlier releases and validation records follow.
+
 # Feature-selected package — 28 November 2026
 
 Rust 0.18.1 reuses the qualified dependency versions below and consolidates all

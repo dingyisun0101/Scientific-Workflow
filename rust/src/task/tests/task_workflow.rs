@@ -13,12 +13,12 @@ use crate::observation::{BoundObservationPlan, ObservationPlan};
 use crate::state::{StateTime, SystemState, SystemStateSchema, schema_from_json_value};
 
 use super::TaskResult;
-use super::catalog::{ExecutionUnitCatalog, ExecutionUnitCatalogError, ExecutionUnitRegistration};
+use super::catalog::{ExecutionUnitCatalog, ExecutionUnitCatalogError, WorkloadRegistration};
 use super::execution::{
-    ExecutionUnitDefinition, MemberInitialization, ProgramDefinition, ProgramTaskInvocation,
+    MemberInitialization, ProgramDefinition, ProgramTaskInvocation, SimulationDefinition,
     TaskDefinition, TaskExecutionHost,
 };
-use super::unit::{ExecutionUnit, InitializationContext, MemberCompletion, MemberView};
+use super::unit::{InitializationContext, MemberCompletion, MemberView, StateSimulation};
 
 fn completion(complete: bool) -> Option<MemberCompletion<'static>> {
     complete.then_some(MemberCompletion::without_reason())
@@ -163,9 +163,9 @@ fn schema(source: &str) -> SystemStateSchema {
     .unwrap()
 }
 
-fn definition<U>(value: serde_json::Value) -> ExecutionUnitDefinition<U>
+fn definition<U>(value: serde_json::Value) -> SimulationDefinition<U>
 where
-    U: ExecutionUnit,
+    U: StateSimulation + Send,
 {
     let schema = schema("wf_configs/states/value.json");
     let plan = BoundObservationPlan::bind(ObservationPlan::all_fields(), &schema).unwrap();
@@ -176,7 +176,7 @@ where
         value,
         None,
     );
-    ExecutionUnitDefinition::new(parameters, schema, plan)
+    SimulationDefinition::new(parameters, schema, plan)
 }
 
 struct LocalConstants {
@@ -207,7 +207,7 @@ struct CountingUnit {
     steps: u64,
 }
 
-impl ExecutionUnit for CountingUnit {
+impl StateSimulation for CountingUnit {
     type Constants = LocalConstants;
 
     fn initialize(
@@ -247,7 +247,7 @@ impl ExecutionUnit for CountingUnit {
 
 struct PanicOnInitialize;
 
-impl ExecutionUnit for PanicOnInitialize {
+impl StateSimulation for PanicOnInitialize {
     type Constants = ();
 
     fn initialize(
@@ -275,7 +275,7 @@ struct NonAdvancingUnit {
     state: SystemState,
 }
 
-impl ExecutionUnit for NonAdvancingUnit {
+impl StateSimulation for NonAdvancingUnit {
     type Constants = ();
 
     fn initialize(
@@ -307,7 +307,7 @@ struct OwnerSwitchUnit {
     use_second: bool,
 }
 
-impl ExecutionUnit for OwnerSwitchUnit {
+impl StateSimulation for OwnerSwitchUnit {
     type Constants = ();
 
     fn initialize(
@@ -352,7 +352,7 @@ struct SchemaSwitchUnit {
     state: SystemState,
 }
 
-impl ExecutionUnit for SchemaSwitchUnit {
+impl StateSimulation for SchemaSwitchUnit {
     type Constants = ();
 
     fn initialize(
@@ -393,7 +393,7 @@ struct InvalidTargetUnit {
     mode: String,
 }
 
-impl ExecutionUnit for InvalidTargetUnit {
+impl StateSimulation for InvalidTargetUnit {
     type Constants = TargetConstants;
 
     fn initialize(
@@ -445,7 +445,7 @@ struct PairedUnit {
     targets: [u64; 2],
 }
 
-impl ExecutionUnit for PairedUnit {
+impl StateSimulation for PairedUnit {
     type Constants = ();
 
     fn initialize(
@@ -491,7 +491,7 @@ impl ExecutionUnit for PairedUnit {
     }
 }
 
-impl ExecutionUnit for FailingStepUnit {
+impl StateSimulation for FailingStepUnit {
     type Constants = ();
 
     fn initialize(
@@ -520,11 +520,11 @@ impl ExecutionUnit for FailingStepUnit {
 #[test]
 fn catalog_rejects_invalid_and_duplicate_registration_keys() {
     assert!(matches!(
-        ExecutionUnitCatalog::from_registrations([ExecutionUnitRegistration::new::<CountingUnit>(" ")]),
+        ExecutionUnitCatalog::from_registrations([WorkloadRegistration::state::<CountingUnit>(" ",crate::native::ADAPTER)]),
         Err(ExecutionUnitCatalogError::InvalidKey { key }) if key == " "
     ));
 
-    let duplicate = ExecutionUnitRegistration::new::<CountingUnit>("counter");
+    let duplicate = WorkloadRegistration::state::<CountingUnit>("counter", crate::native::ADAPTER);
     assert!(matches!(
         ExecutionUnitCatalog::from_registrations([duplicate, duplicate]),
         Err(ExecutionUnitCatalogError::DuplicateKey { key }) if key == "counter"
@@ -546,7 +546,6 @@ fn execution_observes_initial_steps_and_final_state_in_order() {
         [
             (0, Event::Begin(0, Some(2))),
             (0, Event::Step(1, Some(2))),
-            (0, Event::Step(2, Some(2))),
             (0, Event::Final(2, Some(2))),
         ]
     );
@@ -600,7 +599,7 @@ fn execution_rejects_changed_state_owner_schema_and_nonadvancing_steps() {
 #[test]
 fn execution_rejects_distinct_members_that_alias_one_state() {
     struct AliasedUnit(CountingUnit);
-    impl ExecutionUnit for AliasedUnit {
+    impl StateSimulation for AliasedUnit {
         type Constants = LocalConstants;
         fn initialize(
             constants: Self::Constants,
@@ -671,10 +670,8 @@ fn execution_manages_an_ensemble_as_one_unit_with_independent_member_lifecycles(
         [
             (0, Event::Begin(0, Some(1))),
             (1, Event::Begin(0, Some(2))),
-            (0, Event::Step(1, Some(1))),
             (0, Event::Final(1, Some(1))),
             (1, Event::Step(1, Some(2))),
-            (1, Event::Step(2, Some(2))),
             (1, Event::Final(2, Some(2))),
         ]
     );

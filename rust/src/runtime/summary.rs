@@ -82,6 +82,13 @@ pub enum TaskRunKind {
         /// Independently recorded member results in stable unit order.
         members: Box<[MemberRunSummary]>,
     },
+    /// Completed results with independent member identities and no trajectory.
+    Calculation {
+        /// Registered workload key.
+        execution_unit: Box<str>,
+        /// Stable member order.
+        members: Box<[CalculationMember]>,
+    },
     /// An external executable or Python program invocation.
     Program {
         /// Resolved launcher executable.
@@ -96,6 +103,14 @@ pub enum TaskRunKind {
         /// Standard execution-level directory containing manifests and arrays.
         processed_directory: PathBuf,
     },
+}
+
+/// One completed result with no iteration.
+#[derive(Clone, Debug, serde::Deserialize)]
+pub struct CalculationMember {
+    pub(crate) sha256: String,
+    pub(crate) identity: Box<str>,
+    pub(crate) output_directory: PathBuf,
 }
 
 /// Successful completion facts for one member inside an execution unit.
@@ -156,7 +171,9 @@ impl TaskRunSummary {
             TaskRunKind::ExecutionUnit { members, .. } => {
                 members.iter().map(MemberRunSummary::final_iteration).max()
             }
-            TaskRunKind::Program { .. } | TaskRunKind::Npy { .. } => None,
+            TaskRunKind::Calculation { .. }
+            | TaskRunKind::Program { .. }
+            | TaskRunKind::Npy { .. } => None,
         }
     }
 

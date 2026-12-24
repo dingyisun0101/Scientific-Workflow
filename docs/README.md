@@ -1,12 +1,10 @@
 # Documentation
 
-Current generation: Rust 0.18.1, Python 0.7.2, study schema 2, campaign schema 1.
-
-This development branch additionally supports deferred `Simulation` authoring
-and fixed native CPU admission. These capabilities are not implied by the
-published 0.18.1 version number. New branch consumers should begin with
-[Simulation authoring](guide/5-scientific-models.md); release consumers use the
-registered `ExecutionUnit` example in the first-study guide.
+This checkout implements [study schema 3](workload-architecture.md) and campaign
+schema 1. Start with the [oscillator](../examples/oscillator/README.md), the
+[authoring guide](guide/5-scientific-models.md) and the [migration steps](migration.md).
+The [decision record](workload-refactor.md) explains the twelve design choices.
+Use Rust 0.20.0 with Python 0.8.0. See the [release checks](tests.md#workload-upgrade).
 
 1. [Overview](guide/1-overview.md)
 2. [Installation](guide/2-installation.md)

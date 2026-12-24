@@ -1,5 +1,5 @@
 {
-  "workflow_schema": 2,
+  "workflow_schema": 3,
   "paths": {
     "states": {
       "attractor": "wf_configs/states/attractor.json"
@@ -9,7 +9,7 @@
     "simulate": {
       "tasks": [
         {
-          "execution_unit": "attractor",
+          "simulation": "attractor",
           "state": "attractor",
           "resources": {
             "threads": 1

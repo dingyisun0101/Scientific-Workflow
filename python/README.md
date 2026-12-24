@@ -1,13 +1,15 @@
-# scientific-workflow 0.7.2
+# scientific-workflow 0.8.0
 
 Python 3.14+ companion for verified recordings, portable artifacts, captured task
 context, socket clients, and NumPy conversion. The package builds its native
 bridge from the main Rust crate's `python` feature with Maturin 1.16+; install `.[npy]` for NumPy 2.5.5+ and threadpoolctl 3.8+
-conversion support. Version 0.7.2 is coordinated with Rust 0.18. Download the wheel
-from the [v0.18.1 release assets](https://github.com/dingyisun0101/Scientific-Workflow/releases/tag/v0.18.1)
-and install it as shown below. The Linux x86_64 wheel
-uses Python 3.14's stable ABI and requires glibc 2.28+. Source installation needs
-Rust 1.97+; from a repository checkout use `python -m pip install './python[npy]'`.
+conversion support. Use version 0.8 with Workflow 0.20 for study schema 3,
+v4 task receipts and verified calculation results.
+
+Install the wheel from the [v0.20.0 release](https://github.com/dingyisun0101/Scientific-Workflow/releases/tag/v0.20.0)
+using `python3.14 -m pip install './downloaded-wheel.whl[npy]'` with its
+actual filename. To build from the release checkout, use Rust 1.97+ and
+`python3.14 -m pip install './python[npy]'`.
 
 ```python
 from scientific_workflow import TaskContext, RunClient, open_run
@@ -23,14 +25,6 @@ consumer and use an explicit byte limit. RunClient talks only to the engine sock
 
 Python `project` imports were removed in this breaking generation; use `context`
 or TaskContext. Required study inputs now include runtime.json. See
-[the migration](https://github.com/dingyisun0101/Scientific-Workflow/blob/main/docs/migration.md)
+[the migration](https://github.com/dingyisun0101/Scientific-Workflow/blob/v0.20.0/docs/migration.md)
 and [Python API](src/scientific_workflow/api.md). Source-only imports do not replace
 installing the native extension.
-
-The tested Python 0.7.2 wheel and source archive are also available in the
-[v0.18.1 release assets](https://github.com/dingyisun0101/Scientific-Workflow/releases/tag/v0.18.1),
-with SHA256SUMS. While PyPI upload awaits its publishing credential, install the
-downloaded wheel with `python -m pip install 'scientific_workflow-0.7.2-cp314-abi3-manylinux_2_28_x86_64.whl[npy]'`.
-
-Python 0.7.2 preserves the 0.7 API. The former separate native Cargo package is
-removed; source builds use the consolidated crate in `../rust`.

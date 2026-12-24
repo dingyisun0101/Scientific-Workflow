@@ -23,7 +23,7 @@ use crate::task::{
 use super::super::error::RuntimeError;
 use super::super::presentation::{RuntimePresentation, TaskPresentation};
 use super::super::resources::TaskResourceLease;
-use super::super::summary::{MemberRunSummary, TaskRunKind, TaskRunSummary};
+use super::super::summary::{CalculationMember, MemberRunSummary, TaskRunKind, TaskRunSummary};
 
 pub(super) struct TaskRuntime {
     pub(super) persistence_plan: PersistencePlan,
@@ -89,10 +89,21 @@ pub(super) fn run_task(
             execution_unit_key,
             dependencies,
         )
+        .with_adapter(
+            task.execution_unit_provenance()
+                .expect("registered workload")
+                .adapter(),
+        )
+        .with_placement(
+            task.execution_unit_provenance()
+                .expect("registered workload")
+                .placement(),
+        )
         .with_cpu_allocation(resources.cpu_allocation())
         .with_gpu_allocation(resources.gpu_allocation())
     });
-    let provenance = task.execution_unit_provenance().map(|provenance| {
+    let provenance = task.execution_unit_provenance().and_then(|provenance| {
+        let state = provenance.state()?;
         let mut parameters = runtime.config_snapshot.parameters().clone();
         parameters
             .as_object_mut()
@@ -101,16 +112,18 @@ pub(super) fn run_task(
                 provenance.execution_unit().to_owned(),
                 provenance.constants().clone(),
             );
-        MemberRecordingProvenance::new(
-            task.identity(),
-            provenance.execution_unit(),
-            provenance.state(),
-            provenance.parameter_ordinal(),
-            provenance.parameter_source(),
-            provenance.constants().clone(),
-            runtime.threads,
+        Some(
+            MemberRecordingProvenance::new(
+                task.identity(),
+                provenance.execution_unit(),
+                state,
+                provenance.parameter_ordinal(),
+                provenance.parameter_source(),
+                provenance.constants().clone(),
+                runtime.threads,
+            )
+            .with_parameters(parameters),
         )
-        .with_parameters(parameters)
     });
     let environment = RuntimeTaskEnvironment::new(
         runtime.config_snapshot,
@@ -169,6 +182,20 @@ pub(super) fn run_task(
         });
     }
     let kind = match task.kind() {
+        TaskKind::ExecutionUnit if task.kind_name() == "calculation" => TaskRunKind::Calculation {
+            execution_unit: task.execution_unit().expect("registered key").into(),
+            members: host
+                .member_identities
+                .iter()
+                .zip(&host.member_directories)
+                .enumerate()
+                .map(|(i, (identity, path))| CalculationMember {
+                    sha256: host.result_digests[i].clone(),
+                    identity: identity.clone().expect("published member"),
+                    output_directory: path.clone().expect("published member"),
+                })
+                .collect(),
+        },
         TaskKind::ExecutionUnit => TaskRunKind::ExecutionUnit {
             execution_unit: task
                 .execution_unit()
@@ -228,6 +255,7 @@ pub(crate) struct RuntimeTaskHost {
     persistence: Vec<Option<PersistenceSession>>,
     inputs: Option<TaskInputSnapshots>,
     member_iterations: Vec<u64>,
+    result_digests: Vec<String>,
     member_targets: Vec<Option<u64>>,
     member_identities: Vec<Option<Box<str>>>,
     member_directories: Vec<Option<PathBuf>>,
@@ -323,6 +351,7 @@ impl RuntimeTaskHost {
             persistence: Vec::new(),
             inputs: None,
             member_iterations: Vec::new(),
+            result_digests: Vec::new(),
             member_targets: Vec::new(),
             member_identities: Vec::new(),
             member_directories: Vec::new(),
@@ -373,6 +402,19 @@ impl RuntimeTaskHost {
                     "environment".into(),
                     serde_json::to_value(environment).expect("backend facts serialize"),
                 );
+        }
+        if let Some(context) = &self.initialization_context {
+            provenance["adapter"] = serde_json::json!(context.adapter());
+            provenance["placement"] = serde_json::json!(context.placement());
+            let evidence = context.evidence();
+            let evidence = evidence.lock().unwrap_or_else(|e| e.into_inner());
+            if !evidence.is_empty() {
+                provenance["plans"] = serde_json::json!(*evidence);
+            } else if context.gpu_allocation().is_none() {
+                provenance["selected"] = serde_json::json!("cpu");
+                provenance["fallback"] =
+                    serde_json::json!(context.placement().check(crate::Device::Cpu).ok().flatten());
+            }
         }
         Some(provenance)
     }
@@ -470,6 +512,58 @@ impl TaskExecutionHost for RuntimeTaskHost {
             &self.task_presentation,
             self.environment.processed_directory.is_some(),
         )
+    }
+
+    fn report_work(&self, member: &str, completed: u64) {
+        self.task_presentation
+            .program_progress(member, completed, None, "work");
+    }
+
+    fn publish_result(
+        &mut self,
+        index: usize,
+        count: usize,
+        identity: &str,
+        value: &dyn erased_serde::Serialize,
+    ) -> TaskResult {
+        if self.inputs.is_none() {
+            std::fs::create_dir_all(&self.output_directory)?;
+            self.inputs = Some(TaskInputSnapshots::create(
+                &self.output_directory,
+                self.environment.config_snapshot.bytes(),
+                &self.environment.dependencies_json,
+            )?);
+            self.member_identities.resize(count, None);
+            self.result_digests.resize(count, String::new());
+            self.member_directories.resize(count, None);
+        }
+        let context = self
+            .initialization_context
+            .as_ref()
+            .expect("registered calculation");
+        let directory = if count == 1 {
+            self.output_directory.clone()
+        } else {
+            self.output_directory
+                .join("members")
+                .join(format!("member-{index:06}"))
+        };
+        crate::persistence::CalculationResult {
+            format: crate::persistence::RESULT_FORMAT,
+            workload: context.execution_key(),
+            task: context.task_key(),
+            member: identity,
+            index,
+            seeds: context.metadata_for_member(identity),
+            compute: self.compute_provenance(),
+            value,
+        }
+        .write(&directory)?;
+        self.result_digests[index] =
+            crate::artifact::digest_reader(std::fs::File::open(directory.join("result.json"))?)?.0;
+        self.member_identities[index] = Some(identity.into());
+        self.member_directories[index] = Some(directory);
+        Ok(())
     }
 
     fn begin_member(&mut self, member: MemberInitialization<'_>) -> TaskResult {
@@ -570,7 +664,9 @@ impl TaskExecutionHost for RuntimeTaskHost {
     }
 
     fn finish_member_batch(&mut self) {
-        self.publish_progress();
+        if !self.member_iterations.is_empty() {
+            self.publish_progress();
+        }
     }
 }
 

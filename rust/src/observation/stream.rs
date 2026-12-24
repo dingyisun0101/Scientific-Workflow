@@ -220,6 +220,10 @@ impl BoundObservationStream {
         self.sampling.get()
     }
 
+    pub(crate) fn due(&self, iteration: u64, initial: bool, terminal: bool) -> bool {
+        terminal || self.includes(iteration) || (initial && self.every_iterations().is_none())
+    }
+
     pub(crate) fn includes(&self, iteration: u64) -> bool {
         self.sampling.includes(iteration)
     }

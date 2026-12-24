@@ -1,6 +1,7 @@
 # Scientific Workflow maintenance
 
-The current upgrade is a fully breaking generation. Read `docs/target-architecture.md`
+The current upgrade is a fully breaking generation. For schema 3 read
+`docs/workload-architecture.md` and `docs/workload-refactor.md` first. Read `docs/target-architecture.md`
 and the owning subsystem's `api.md` before changing a boundary. Application-facing
 instructions live in `docs/AGENTS.md`; keep them synchronized with implementation,
 examples, protocols, and migration guidance.

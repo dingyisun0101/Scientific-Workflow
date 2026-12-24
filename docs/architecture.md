@@ -4,6 +4,9 @@
 architecture reference. [Rust API map](reference/rust-api.md) identifies public
 surfaces; private implementation children remain inaccessible to applications.
 
+The [workload refactor decision record](workload-refactor.md) records the settled design. The [workload architecture](workload-architecture.md)
+specifies the schema 3 implementation.
+
 The principal flows are:
 
 1. Strict split configuration → immutable compiled plan → complete preflight.

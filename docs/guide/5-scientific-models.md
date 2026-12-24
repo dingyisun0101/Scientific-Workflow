@@ -1,10 +1,22 @@
 # 5. Scientific models
 
-**Outcome:** keep an independently usable numerical model and expose the small
-integration contract required by Workflow. Use deferred simulations for ordinary models.
-Use ExecutionUnit for advanced ensemble coordination.
+For the schema 3 upgrade, follow the [workload architecture and migration contract](../workload-architecture.md).
 
-## Deferred Simulation on this branch
+Choose a calculation for a value or a simulation for a trajectory. Either
+contract can coordinate multiple members. Study keys stay the same when
+switching numerical adapters. The [oscillator](../../examples/oscillator/src/main.rs)
+shows both forms and adapters in one project.
+
+## Calculations
+
+Implement `Calculation` with a decoded `Parameters` type and a serializable
+`Output`. Keep `define` free of numerical work. Implement `calculate` for a
+single solve. For an iterative solve, implement `poll` to return increasing
+`CalculationStep::Progress` counts or `CalculationStep::Complete(value)`.
+An ensemble declares stable identities through `members`. Workflow polls
+active members in order and retires each completed member exactly once.
+
+## Deferred simulation
 
 `Simulation::define` validates parameters and retains recipes without filling
 numerical storage, reading files, or launching workers. `start` receives captured
@@ -82,7 +94,7 @@ task thread request or fixes capacity at one; this grant never resizes. Use
 `BackendManaged` for the existing whole-visible-set JIT/mixed-device envelope.
 The [backend contract](../backend-execution.md) explains admission and lifetime.
 
-## Advanced ExecutionUnit authoring
+## Advanced StateSimulation authoring
 
 ## Why Serde and `Deserialize` appear
 
@@ -128,12 +140,12 @@ code that initiates the conversion.
 
 A Rust **trait** is a behavioral contract, similar to an interface in other
 languages. It names associated types and methods that another type promises to
-provide. Workflow defines the `ExecutionUnit` trait; an application implements
+provide. Workflow defines the `StateSimulation` trait; an application implements
 that trait for its scientific model so Workflow knows how to initialize,
 inspect, and advance it.
 
 ```rust,ignore
-impl ExecutionUnit for PopulationUnit {
+impl StateSimulation for PopulationUnit {
     const THREAD_COUNT_INVARIANT: bool = true;
 
     type Constants = Constants;
@@ -150,17 +162,17 @@ impl ExecutionUnit for PopulationUnit {
 
 Two nearby pieces have different jobs:
 
-- `impl ExecutionUnit for PopulationUnit` defines the behavior Workflow can
+- `impl StateSimulation for PopulationUnit` defines the behavior Workflow can
   call; and
-- `#[scientific_workflow::execution_unit("population")]` registers that
+- `#[scientific_workflow::simulation("population")]` registers that
   implementation under the stable `population` key used by JSON.
 
 The matching path is:
 
 ```text
-#[execution_unit("population")]
+#[simulation("population")]
           |
-          +-- study.json task: {"execution_unit":"population", ...}
+          +-- study.json task: {"simulation":"population", ...}
           `-- parameters.json["population"] -> Constants through Serde
 ```
 
@@ -191,7 +203,7 @@ To add a growth parameter, change its Rust `Constants`, the matching
 so obsolete settings fail clearly. Do not add scheduling loops, output filenames,
 or JSON parsing inside the model: those remain Workflow responsibilities.
 
-For this advanced/released `ExecutionUnit` path, expose sampling cadence through JSON by adding a cadence field to `Constants`
+For this advanced `StateSimulation` path, expose sampling cadence through JSON by adding a cadence field to `Constants`
 and use it in `preflight` to construct an observation plan. Observation policy
 is scientific model behavior. On the deferred Simulation path above, the strict
 study-owned `record` declaration supplies that intent instead.
@@ -207,10 +219,10 @@ In the fixed-duration example below, `StateTime::iteration()` is the current
 completed iteration, while `target_iteration` retains the configured stopping
 target; it is not a second progress counter.
 
-`ExecutionUnit` is a Rust trait: a behavioral contract that lists what Workflow
+`StateSimulation` is a Rust trait: a behavioral contract that lists what Workflow
 must be able to ask a scientific model to do. Writing
-`impl ExecutionUnit for PopulationUnit` promises that `PopulationUnit` supplies
-that lifecycle. The separate `#[execution_unit("population")]` attribute only
+`impl StateSimulation for PopulationUnit` promises that `PopulationUnit` supplies
+that lifecycle. The separate `#[simulation("population")]` attribute only
 registers the implementation under the JSON key `population`; it does not
 generate the model, state fields, or method bodies.
 
@@ -230,8 +242,8 @@ struct PopulationUnit {
     target_iteration: u64,
 }
 
-#[scientific_workflow::execution_unit("population")]
-impl ExecutionUnit for PopulationUnit {
+#[scientific_workflow::simulation("population")]
+impl StateSimulation for PopulationUnit {
     const THREAD_COUNT_INVARIANT: bool = true;
 
     type Constants = Constants;
@@ -278,7 +290,7 @@ impl ExecutionUnit for PopulationUnit {
 }
 ```
 
-`ExecutionUnit::preflight` defaults to
+`StateSimulation::preflight` defaults to
 `ObservationPlan::all_fields()`. Override it only
 when domain validation or selected fields, named streams, cadence, or units
 carry scientific meaning. The preflight function may inspect constants and
@@ -293,7 +305,7 @@ is no separate registry list in `main`.
 For an ensemble, the registered implementor owns a stable collection of members:
 
 ```text
-Task -> ExecutionUnit (ensemble; one coordinated lifecycle)
+Task -> StateSimulation (ensemble; one coordinated lifecycle)
           +-- MemberView[0] -> SystemState A -> recording A
           `-- MemberView[1] -> SystemState B -> recording B
 ```
@@ -335,7 +347,7 @@ The downstream execution unit is the receiver and delegates its optional trait
 hook to that upstream API:
 
 ```rust,ignore
-impl ExecutionUnit for GlvUnit {
+impl StateSimulation for GlvUnit {
     const THREAD_COUNT_INVARIANT: bool = true;
 
     type Constants = GlvConstants;
@@ -348,11 +360,11 @@ impl ExecutionUnit for GlvUnit {
 }
 ```
 
-Its project task can then be `{"execution_unit":"glv"}` with no `state` and no
+Its project task can then be `{"simulation":"glv"}` with no `state` and no
 `paths.states`. Study validates and caches the embedded document, passes the
 resulting `SystemStateSchema` to `preflight` and `initialize`, and records
 `ecological-state-toolkit.ecological-state.v1` as state provenance. If a
-project does declare `{"execution_unit":"glv","state":"experiment"}`, that
+project does declare `{"simulation":"glv","state":"experiment"}`, that
 explicit schema wins. Omission without either an explicit selection or a
 provider fails before output.
 

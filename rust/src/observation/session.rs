@@ -91,12 +91,14 @@ impl ObservationSession {
             .streams()
             .iter()
             .enumerate()
-            .filter(|(index, stream)| {
+            .filter(|(index, _)| {
                 self.last_iterations[*index] != Some(iteration)
-                    && (terminal
-                        || stream.includes(iteration)
-                        || (stream.every_iterations().is_none()
-                            && self.last_iterations[*index].is_none()))
+                    && self.descriptor.selected(
+                        state,
+                        *index,
+                        self.last_iterations[*index].is_none(),
+                        terminal,
+                    )
             })
             .map(|(index, _)| index)
             .collect::<Vec<_>>();

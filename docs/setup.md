@@ -19,7 +19,7 @@ running Cargo with the `python` feature; an ambient older interpreter is rejecte
 Run [qualification](tests.md) and the [feature checks](../scripts/check_features.py).
 The maintained public Cargo packages are `scientific-workflow` and its optional
 macro implementation. Publish a changed macro helper first if needed, then core;
-0.18 reuses the unchanged 0.2.2 helper. Examples are private. Inspect package
+0.20 uses the 0.3.0 helper. Examples are private. Inspect package
 contents and run `cargo publish -p scientific-workflow --dry-run --locked` before
 an authorized publication. Use `--allow-dirty` only for an inspected release.
 Python wheel/source publication is coordinated separately. The

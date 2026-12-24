@@ -1,7 +1,6 @@
 # Backend-managed CPU and mixed execution
 
-This development branch additionally supports `BackendManagedNativeCpu`; the
-published 0.18.1 version number alone does not establish this capability.
+For the schema 3 upgrade, follow the [workload architecture and migration contract](workload-architecture.md).
 
 Backend-managed numerical models declare `ComputeRequirement::BackendManaged`.
 This replaces the test branch's CPU-specific `ExclusiveCpu` name; the CPU policy
@@ -56,9 +55,9 @@ report initialized eligibility; numerical prepared plans own actual operation
 placement. Recording facts twice is allowed only when identical.
 
 Every scientific advance still completes bounded backend work before returning.
-Workflow owns cancellation, recording, durability and scheduling. It imports no
-staged or CubeCL types; clients and dashboards keep their lightweight dependency
-graphs. The staged consumer qualifies real GPU tasks through the detached engine,
+Workflow owns cancellation, recording, durability and scheduling.
+Only the optional staged adapter imports staged-compute. Clients and dashboards
+keep their lightweight dependency graphs. The staged consumer qualifies real GPU tasks through the detached engine,
 local socket and verified recording reader. No live provider or stress qualification
 is implied.
 

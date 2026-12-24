@@ -1,5 +1,4 @@
 //! Runnable initialization → simulation → NPY → analysis example.
-use scientific_workflow::persistence::{JsonPayloadDecoderRegistry, StoredStateSeriesReader};
 use scientific_workflow::prelude::*;
 use serde::Deserialize;
 
@@ -11,8 +10,8 @@ struct Initial {
 struct Initialize {
     state: SystemState,
 }
-#[scientific_workflow::execution_unit("initialize")]
-impl ExecutionUnit for Initialize {
+#[scientific_workflow::simulation("initialize")]
+impl StateSimulation for Initialize {
     type Constants = Initial;
     fn preflight(_: &Initial, _: &SystemStateSchema) -> UnitResult<ObservationPlan> {
         Ok(ObservationPlan::streams([ObservationStream::all_fields(
@@ -56,8 +55,8 @@ struct Evolve {
     state: SystemState,
     target: u64,
 }
-#[scientific_workflow::execution_unit("simulation")]
-impl ExecutionUnit for Evolve {
+#[scientific_workflow::simulation("simulation")]
+impl StateSimulation for Evolve {
     type Constants = Simulation;
     fn initialize(
         constants: Simulation,
@@ -70,11 +69,7 @@ impl ExecutionUnit for Evolve {
             .execution_unit("initialize")
             .member("initialization")
             .one()?;
-        let decoders = JsonPayloadDecoderRegistry::new().with_json_field::<u64>("value")?;
-        let mut checkpoint =
-            StoredStateSeriesReader::open_completed_recording(recording.directory(), decoders)?
-                .read_latest_state_from_stream("checkpoint")?;
-        let value = checkpoint.take_payload::<u64>("value")?;
+        let value = recording.latest::<u64>("checkpoint", "value")?;
         value
             .checked_add(constants.steps)
             .ok_or("initial value plus requested steps exceeds u64")?;

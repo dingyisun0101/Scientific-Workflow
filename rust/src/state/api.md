@@ -1,6 +1,6 @@
 # State API
 
-This guide documents the `scientific-workflow` 0.19.0 subsystem contract.
+This guide documents the `scientific-workflow` 0.20.0 subsystem contract.
 
 The `state` subsystem owns validated field layouts, heterogeneous in-memory
 payloads, scientific time, and ordered in-memory state series. Its canonical
@@ -72,7 +72,7 @@ available from `scientific_workflow::state`, not the ordinary prelude.
 
 An upstream library normally embeds its sole canonical schema with
 `include_bytes!` and returns the descriptor from a public function. A receiving
-`ExecutionUnit` delegates `standard_state_schema()` to that function. Study
+`StateSimulation` delegates `standard_state_schema()` to that function. Study
 validates the bytes once per provider ID, caches the resulting
 `SystemStateSchema`, and rejects the same ID with different bytes. The ID must
 be nonempty and have no surrounding whitespace. The document must remain

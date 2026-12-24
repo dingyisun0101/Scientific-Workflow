@@ -1,10 +1,8 @@
 # 3. First study
 
-The preferred path for a new numerical model is deferred
-[`Simulation` authoring](5-scientific-models.md#deferred-simulation-on-this-branch).
-It separates numerical ownership from sampled observations and declares
-`simulation`, `run_until`, and `record` in the study task. The source contract is
-[here](../../rust/src/task/simulation/api.md).
+Start with the [same oscillator study on both adapters](../../examples/oscillator/README.md).
+Its preparation returns a typed value. Its simulation records position and energy.
+See [scientific models](5-scientific-models.md) for the authoring contracts.
 
 The complete registered counter model is in
 [examples/standalone_study](../../examples/standalone_study/src/main.rs). Its
@@ -23,7 +21,7 @@ fails or is cancelled. Without it, successful launch only establishes readiness.
 Inspect the destination using `workflow artifacts STORAGE_JSON RUN_ID`, where
 `STORAGE_JSON` is the runtime file or a JSON file containing the storage object.
 
-For the released API or an advanced coordinated ensemble, implement `ExecutionUnit`, register a stable key,
+For a native state-backed ensemble, implement `StateSimulation`, register a stable key,
 provide typed constants and a schema, and expose member state through `MemberView`.
 Keep algorithms in the model. The [Rust crate example](../../rust/src/lib.rs)
 shows the complete authoring contract; [chapter 5](5-scientific-models.md) explains it.

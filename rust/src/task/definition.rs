@@ -9,9 +9,9 @@ use crate::observation::BoundObservationPlan;
 use crate::state::SystemStateSchema;
 
 use super::execution::{
-    ExecutionUnitDefinition, ProgramDefinition, TaskDefinition, TaskExecutionHost,
+    ProgramDefinition, SimulationDefinition, TaskDefinition, TaskExecutionHost,
 };
-use super::unit::ExecutionUnit;
+use super::unit::StateSimulation;
 use super::{ComputeRequirement, TaskResult};
 
 /// A reusable type-erased workload definition.
@@ -24,6 +24,7 @@ use super::{ComputeRequirement, TaskResult};
 pub(crate) struct Task {
     definition: Arc<dyn TaskDefinition>,
     descriptor: TaskDescriptor,
+    adapter: &'static str,
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -36,7 +37,7 @@ pub(crate) enum TaskKind {
 enum TaskDescriptor {
     ExecutionUnit {
         parameters: ResolvedExecutionUnitParameters,
-        state: Box<str>,
+        state: Option<Box<str>>,
         compute: ComputeRequirement,
     },
     Program(ResolvedProgramTask),
@@ -45,7 +46,8 @@ enum TaskDescriptor {
 /// Borrowed semantic provenance for one configured execution-unit invocation.
 pub(crate) struct ExecutionUnitTaskProvenance<'a> {
     parameters: &'a ResolvedExecutionUnitParameters,
-    state: &'a str,
+    state: Option<&'a str>,
+    adapter: &'static str,
 }
 
 impl<'a> ExecutionUnitTaskProvenance<'a> {
@@ -53,7 +55,15 @@ impl<'a> ExecutionUnitTaskProvenance<'a> {
         self.parameters.execution_unit()
     }
 
-    pub(crate) fn state(&self) -> &'a str {
+    pub(crate) fn placement(&self) -> crate::Placement {
+        self.parameters.placement()
+    }
+
+    pub(crate) fn adapter(&self) -> &'static str {
+        self.adapter
+    }
+
+    pub(crate) fn state(&self) -> Option<&'a str> {
         self.state
     }
 
@@ -78,55 +88,85 @@ impl Task {
         observation_plan: BoundObservationPlan,
     ) -> Self
     where
-        U: ExecutionUnit,
+        U: StateSimulation + Send,
     {
         Self {
-            definition: Arc::new(ExecutionUnitDefinition::<U>::new(
+            definition: Arc::new(SimulationDefinition::<U>::new(
                 parameters.clone(),
                 schema,
                 observation_plan,
             )),
+            adapter: "native",
             descriptor: TaskDescriptor::ExecutionUnit {
                 parameters,
-                state,
+                state: Some(state),
                 compute: U::COMPUTE,
             },
         }
     }
 
-    /// Adapts a registered deferred simulation through the existing task driver.
-    pub(crate) fn for_simulation<Model: crate::simulation::Simulation>(
+    pub(super) fn for_simulation<
+        Model: crate::simulation::Simulation,
+        D: super::execution::Dispatch<crate::simulation::SimulationExecution<Model>>,
+    >(
         parameters: ResolvedExecutionUnitParameters,
         state: Box<str>,
         schema: SystemStateSchema,
         observation_plan: BoundObservationPlan,
+        advance: fn(
+            &dyn TaskExecutionHost,
+            &mut crate::simulation::SimulationExecution<Model>,
+        ) -> TaskResult,
     ) -> Self {
         let definition =
-            ExecutionUnitDefinition::<crate::simulation::SimulationExecution<Model>>::new(
+            SimulationDefinition::<crate::simulation::SimulationExecution<Model>>::adapt::<D>(
                 parameters.clone(),
                 schema,
                 observation_plan,
-            )
-            .with_initializer(|parameters, schema, context| {
-                crate::simulation::initialize_simulation::<Model>(
-                    parameters.decode()?,
-                    schema,
-                    context,
-                    parameters,
-                )
-            });
+                advance,
+                |parameters, schema, context| {
+                    crate::simulation::initialize_simulation::<Model>(
+                        parameters.decode()?,
+                        schema,
+                        context,
+                        parameters,
+                    )
+                },
+            );
         Self {
             definition: Arc::new(definition),
+            adapter: "native",
             descriptor: TaskDescriptor::ExecutionUnit {
                 parameters,
-                state,
+                state: Some(state),
                 compute: Model::COMPUTE,
             },
         }
     }
 
+    pub(super) fn for_calculation<C: super::Calculation>(
+        parameters: ResolvedExecutionUnitParameters,
+        make: fn(ResolvedExecutionUnitParameters) -> super::calculation::CalculationDefinition<C>,
+    ) -> Self {
+        Self {
+            adapter: "native",
+            definition: Arc::new(make(parameters.clone())),
+            descriptor: TaskDescriptor::ExecutionUnit {
+                parameters,
+                state: None,
+                compute: C::COMPUTE,
+            },
+        }
+    }
+
+    pub(super) fn with_adapter(mut self, adapter: &'static str) -> Self {
+        self.adapter = adapter;
+        self
+    }
+
     pub(crate) fn for_program(program: ResolvedProgramTask) -> Self {
         Self {
+            adapter: "program",
             definition: Arc::new(ProgramDefinition::new(program.clone())),
             descriptor: TaskDescriptor::Program(program),
         }
@@ -149,6 +189,9 @@ impl Task {
 
     pub(crate) fn kind_name(&self) -> &'static str {
         match &self.descriptor {
+            TaskDescriptor::ExecutionUnit { parameters, .. } if parameters.is_calculation() => {
+                "calculation"
+            }
             TaskDescriptor::ExecutionUnit { .. } => "execution_unit",
             TaskDescriptor::Program(program) => program.kind_name(),
         }
@@ -165,7 +208,11 @@ impl Task {
         match &self.descriptor {
             TaskDescriptor::ExecutionUnit {
                 parameters, state, ..
-            } => Some(ExecutionUnitTaskProvenance { parameters, state }),
+            } => Some(ExecutionUnitTaskProvenance {
+                parameters,
+                state: state.as_deref(),
+                adapter: self.adapter,
+            }),
             TaskDescriptor::Program(_) => None,
         }
     }

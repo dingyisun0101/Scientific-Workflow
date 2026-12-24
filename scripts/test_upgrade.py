@@ -34,7 +34,7 @@ class UpgradeTests(unittest.TestCase):
                             workspace={"root": str(self.work), "max_bytes": 2**30})
         self.write("parameters.json", {})
         self.write("runtime.json", self.runtime)
-        self.study = {"workflow_schema": 2, "seed": 42,
+        self.study = {"workflow_schema": 3, "seed": 42,
                       "phases": {"run": {"tasks": [{"program": "/bin/true"}]}}}
         self.write("study.json", self.study)
 
@@ -103,7 +103,7 @@ class UpgradeTests(unittest.TestCase):
         self.study["workflow_schema"]=1
         self.write("study.json",self.study)
         self.assertNotEqual(self.cli("check",self.input,success=False).returncode,0)
-        self.study["workflow_schema"]=2
+        self.study["workflow_schema"]=3
         self.write("study.json",self.study)
         (self.input/"wf_configs/runtime.json").unlink()
         self.assertNotEqual(self.cli("check",self.input,success=False).returncode,0)

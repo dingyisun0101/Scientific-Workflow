@@ -12,7 +12,7 @@ use crate::{
     ComputeRequirement, InitializationContext, UnitResult,
     config::{ResolvedExecutionUnitParameters, SimulationPlan},
     state::{StateSchemaProvider, StateTime, schema_from_json_value},
-    task::ExecutionUnit,
+    task::execution::LiveSimulation,
 };
 
 static STARTS: AtomicUsize = AtomicUsize::new(0);
@@ -179,4 +179,133 @@ fn observation_handoff_moves_payload_and_rejects_type_changes() {
             .is_err()
     );
     assert!(!projection.contains_payload("value").unwrap());
+}
+
+struct Batched {
+    now: u64,
+    stop: u64,
+    limit: u64,
+    invalid: bool,
+    groups: std::cell::RefCell<Vec<Vec<String>>>,
+}
+
+impl Simulation for Batched {
+    type Parameters = u64;
+    type Running = Self;
+    fn define(stop: u64) -> UnitResult<Self> {
+        Ok(Self {
+            now: 100,
+            stop,
+            limit: 0,
+            invalid: false,
+            groups: Default::default(),
+        })
+    }
+    fn observation_schema() -> StateSchemaProvider {
+        StateSchemaProvider::new("batch.v1",br#"{"fields":[{"name":"stats"},{"name":"particles"},{"name":"topology"},{"name":"checkpoint"}]}"#)
+    }
+    fn start(self, _: &InitializationContext) -> UnitResult<Self> {
+        Ok(self)
+    }
+}
+impl RunningSimulation for Batched {
+    fn time(&self) -> StateTime {
+        StateTime::from_iteration(self.now)
+    }
+    fn finished(&self, _: usize) -> bool {
+        self.now == self.stop
+    }
+    fn batch_limit(&self) -> u64 {
+        64
+    }
+    fn advance(&mut self) -> UnitResult {
+        self.advance_by(1)
+    }
+    fn advance_by(&mut self, n: u64) -> UnitResult {
+        self.limit = n;
+        self.now = (self.now + n).min(self.stop);
+        Ok(())
+    }
+    fn observe(&self, _: &str) -> UnitResult<super::Measurement> {
+        unreachable!("grouped collection")
+    }
+    fn collect<'a>(
+        &self,
+        requests: &[super::ObservationRequest<'a>],
+    ) -> UnitResult<Vec<super::Observed<'a>>> {
+        assert!(!requests.is_empty());
+        self.groups
+            .borrow_mut()
+            .push(requests.iter().map(|r| r.observable.to_owned()).collect());
+        let mut results: Vec<_> = requests
+            .iter()
+            .map(|r| r.measured(super::Measurement::new(self.now)))
+            .collect();
+        if self.invalid {
+            results.reverse()
+        }
+        Ok(results)
+    }
+}
+
+fn batch(stop: u64, record: serde_json::Value) -> super::SimulationExecution<Batched> {
+    let schema = Batched::observation_schema().resolve().unwrap();
+    let params = ResolvedExecutionUnitParameters::new(
+        "batch".into(),
+        "parameters.json".into(),
+        0,
+        json!(stop),
+        None,
+    )
+    .with_simulation_plan(Some(SimulationPlan {
+        run_until: serde_json::from_value(json!({"iteration":200})).unwrap(),
+        record: serde_json::from_value(record).unwrap(),
+    }));
+    super::initialize_simulation::<Batched>(
+        stop,
+        &schema,
+        &InitializationContext::new(None, 0, "run", "batch"),
+        &params,
+    )
+    .unwrap()
+}
+
+#[test]
+fn stops_between_periods_and_validates_the_actual_group() {
+    let mut unit = batch(127, json!({"stats":{"every_iterations":150}}));
+    assert!(unit.model().groups.borrow().is_empty());
+    unit.step().unwrap();
+    assert_eq!(unit.model().limit, 50);
+    assert_eq!(unit.member(0).unwrap().state().time().iteration(), 127);
+    assert_eq!(unit.model().groups.borrow().len(), 1);
+    assert!(unit.member(0).unwrap().completion().is_some());
+
+    let record = json!({"stats":{"every_iterations":3},"particles":{"every_iterations":4},"topology":{"every_iterations":6},"checkpoint":{"every_iterations":10}});
+    let mut unit = batch(200, record);
+    while unit.model().now < 108 {
+        unit.step().unwrap()
+    }
+    assert_eq!(
+        unit.model().groups.borrow().last().unwrap(),
+        &["particles", "stats", "topology"]
+    );
+    while unit.model().now < 112 {
+        unit.step().unwrap();
+    }
+    unit.model().invalid = true;
+    assert!(unit.step().is_err());
+}
+
+#[test]
+fn completed_initial_boundary_collects_once_without_advancing() {
+    let mut unit = batch(
+        100,
+        json!({"stats":{"every_iterations":2},"checkpoint":{"at":["initial","final"]}}),
+    );
+    assert!(unit.member(0).unwrap().completion().is_some());
+    assert_eq!(unit.model().limit, 0);
+    assert_eq!(
+        *unit.model().groups.borrow(),
+        vec![vec!["checkpoint", "stats"]]
+    );
 }

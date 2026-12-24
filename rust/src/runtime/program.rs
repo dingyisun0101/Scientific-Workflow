@@ -437,7 +437,7 @@ fn publish_progress(p: &TaskPresentation, event: Event) {
     }
 }
 
-const PYTHON_COMPANION_VERSION_GUARD: &str = "import re\nworkflow_version = scientific_workflow.__version__\nif not isinstance(workflow_version, str) or re.fullmatch(r'0\\.7\\.(?:0|[1-9][0-9]*)', workflow_version, flags=re.ASCII) is None: raise RuntimeError(f'install stable scientific-workflow[npy]>=0.7,<0.8; found {workflow_version!r}')";
+const PYTHON_COMPANION_VERSION_GUARD: &str = "import re\nworkflow_version = scientific_workflow.__version__\nif not isinstance(workflow_version, str) or re.fullmatch(r'0\\.8\\.(?:0|[1-9][0-9]*)', workflow_version, flags=re.ASCII) is None: raise RuntimeError(f'install stable scientific-workflow[npy]>=0.8,<0.9; found {workflow_version!r}')";
 
 /// One private prerequisite probe shared by conversion launch and completed NPY reuse.
 pub(super) fn python_prerequisite_probe() -> String {
@@ -495,17 +495,17 @@ mod tests {
             "import json, sys, types\nscientific_workflow = types.SimpleNamespace(__version__=json.loads(sys.argv[1]))\n{PYTHON_COMPANION_VERSION_GUARD}"
         );
         for (version, accepted) in [
-            (serde_json::json!("0.7.0"), true),
-            (serde_json::json!("0.7.1"), true),
-            (serde_json::json!("0.7.25"), true),
-            (serde_json::json!("0.5.99"), false),
-            (serde_json::json!("0.8.0"), false),
+            (serde_json::json!("0.8.0"), true),
+            (serde_json::json!("0.8.1"), true),
+            (serde_json::json!("0.8.25"), true),
+            (serde_json::json!("0.7.2"), false),
+            (serde_json::json!("0.9.0"), false),
             (serde_json::json!("0.6"), false),
-            (serde_json::json!("0.7.1rc1"), false),
-            (serde_json::json!("0.7.1.dev1"), false),
-            (serde_json::json!("0.7.01"), false),
-            (serde_json::json!("0.7.\u{0661}"), false),
-            (serde_json::json!("0.7.1+local"), false),
+            (serde_json::json!("0.8.1rc1"), false),
+            (serde_json::json!("0.8.1.dev1"), false),
+            (serde_json::json!("0.8.01"), false),
+            (serde_json::json!("0.8.\u{0661}"), false),
+            (serde_json::json!("0.8.1+local"), false),
             (serde_json::Value::Null, false),
             (serde_json::json!(6), false),
         ] {
