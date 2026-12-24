@@ -1,5 +1,14 @@
 # Changelog
 
+## Rust 0.20.1
+
+- Deferred simulations can supply per-member iteration targets and structured
+  completion reasons. Workflow bounds each batch by the earliest active target.
+  The same API covers native and staged models. Existing implementations keep
+  their defaults. The recording format and Python companion 0.8.0 are unchanged.
+- CI captures smaller development binaries and gives full replay a separate
+  time budget. The original content comparison and sealing checks remain in place.
+
 ## Rust 0.20.0 / Python 0.8.0
 
 - Use `#[calculation]` for typed results and `#[simulation]` for trajectories.

@@ -2,7 +2,7 @@
 
 For the schema 3 upgrade, follow the [workload architecture and migration contract](../../../../docs/workload-architecture.md).
 
-This test-branch API lets a model register its deferred constructor with
+This API lets a model register its deferred constructor with
 `#[scientific_workflow::simulation("model-name")]` on an implementation of
 `scientific_workflow::simulation::Simulation`. Ordinary models need no handwritten
 StateSimulation, member bookkeeping, host state mirror, persistence writer, or pool.
@@ -52,6 +52,13 @@ override `member_count`, `member_identity`, `member_time`, `finished`,
 `batch_limit`, `advance_by` and `collect`. Each grouped request carries the
 member, slot, coordinate and observable. Return `request.measured(value)` in
 request order. An incomplete or reordered response fails before persistence.
+
+For independent horizons, return a fixed `member_target_iteration(index)`
+between the initial iteration and the study ceiling. Returning `None` uses the
+study target. Freeze members at their own horizon or at earlier scientific
+completion. Return a borrowed JSON object from `completion_reason(index)` to
+populate `terminal_metadata.completion_reason`. This hook is read only on
+completion. No reason is required.
 
 The private adapter reuses the uniform task driver. Its SystemState is an
 ephemeral projection of observations due at this boundary, not an authoritative

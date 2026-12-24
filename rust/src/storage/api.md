@@ -1,4 +1,4 @@
-# Storage API — Rust 0.20.0
+# Storage API — Rust 0.20.1
 
 Private transport, verified content publication and destination coordination.
 
@@ -20,5 +20,5 @@ let archive = scientific_workflow::open_run(&location, &run_id)?;
 
 Scientific roles/retention decisions, model initialization or independent Python transports. Implementation children are private. Public and crate-private peer
 contracts are exposed only through the owning root. See the repository's
-[API map](https://github.com/dingyisun0101/Scientific-Workflow/blob/v0.20.0/docs/reference/rust-api.md)
+[API map](https://github.com/dingyisun0101/Scientific-Workflow/blob/v0.20.1/docs/reference/rust-api.md)
 and breaking migration for complete integration requirements.

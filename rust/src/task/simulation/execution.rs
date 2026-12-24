@@ -13,6 +13,7 @@ use crate::{
 pub(in crate::task) struct SimulationExecution<Model: Simulation> {
     identities: Vec<Box<str>>,
     complete: Vec<bool>,
+    targets: Vec<u64>,
     running_simulation: Model::Running,
     projections: Vec<SystemState>,
     recording_plan: RecordingPlan,
@@ -44,6 +45,7 @@ pub(in crate::task) fn initialize_simulation<Model: Simulation>(
     let simulation = Model::define(scientific_parameters)?;
     let running_simulation = simulation.start(initialization)?;
     let count = running_simulation.member_count();
+    let mut targets = Vec::with_capacity(count);
     let mut identities = Vec::with_capacity(count);
     let mut projections = Vec::with_capacity(count);
     let mut seen = std::collections::HashSet::new();
@@ -56,10 +58,24 @@ pub(in crate::task) fn initialize_simulation<Model: Simulation>(
             return Err("invalid or duplicate simulation identity".into());
         }
         identities.push(id.into());
-        projections.push(schema.create_empty_state(running_simulation.member_time(i)));
+        let initial = running_simulation.member_time(i);
+        let ceiling = recording_plan.target_iteration;
+        let target = running_simulation
+            .member_target_iteration(i)
+            .unwrap_or(ceiling);
+        if target < initial.iteration() || target > ceiling {
+            return Err(format!(
+                "member {id} target {target} outside {}..={ceiling}",
+                initial.iteration()
+            )
+            .into());
+        }
+        targets.push(target);
+        projections.push(schema.create_empty_state(initial));
     }
     let mut execution = SimulationExecution {
         identities,
+        targets,
         projections,
         complete: vec![false; count],
         running_simulation,
@@ -97,7 +113,14 @@ impl<Model: Simulation> SimulationExecution<Model> {
             let time = model.member_time(index);
             let now = time.iteration();
             let previous = state.time();
-            let target = self.recording_plan.target_iteration;
+            let target = self.targets[index];
+            if model
+                .member_target_iteration(index)
+                .unwrap_or(self.recording_plan.target_iteration)
+                != target
+            {
+                return Err(format!("simulation member {member} changed target").into());
+            }
             let terminal = model.finished(index) || now == target;
             if self.complete[index] {
                 if time != previous || !terminal {
@@ -165,8 +188,15 @@ impl<Model: Simulation> LiveSimulation for SimulationExecution<Model> {
         Some(MemberView::new(
             self.identities.get(index)?,
             &self.projections[index],
-            self.complete[index].then(MemberCompletion::without_reason),
-            Some(self.recording_plan.target_iteration),
+            self.complete[index].then(|| {
+                self.running_simulation
+                    .completion_reason(index)
+                    .map_or_else(
+                        MemberCompletion::without_reason,
+                        MemberCompletion::with_reason,
+                    )
+            }),
+            Some(self.targets[index]),
         ))
     }
 
@@ -176,8 +206,10 @@ impl<Model: Simulation> LiveSimulation for SimulationExecution<Model> {
             .iter()
             .enumerate()
             .filter(|(i, _)| !self.complete[*i])
-            .fold(self.running_simulation.batch_limit(), |cap, (_, state)| {
-                cap.min(self.recording_plan.limit(state.time().iteration()))
+            .fold(self.running_simulation.batch_limit(), |cap, (i, state)| {
+                let now = state.time().iteration();
+                cap.min(self.targets[i] - now)
+                    .min(self.recording_plan.limit(now))
             });
         if limit == 0 {
             return Err("simulation batch limit must be positive".into());

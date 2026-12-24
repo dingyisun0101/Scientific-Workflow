@@ -183,6 +183,7 @@ fn observation_handoff_moves_payload_and_rejects_type_changes() {
 
 struct Batched {
     now: u64,
+    horizon: Option<u64>,
     stop: u64,
     limit: u64,
     invalid: bool,
@@ -190,11 +191,12 @@ struct Batched {
 }
 
 impl Simulation for Batched {
-    type Parameters = u64;
+    type Parameters = (u64, Option<u64>);
     type Running = Self;
-    fn define(stop: u64) -> UnitResult<Self> {
+    fn define((stop, horizon): Self::Parameters) -> UnitResult<Self> {
         Ok(Self {
             now: 100,
+            horizon,
             stop,
             limit: 0,
             invalid: false,
@@ -211,6 +213,9 @@ impl Simulation for Batched {
 impl RunningSimulation for Batched {
     fn time(&self) -> StateTime {
         StateTime::from_iteration(self.now)
+    }
+    fn member_target_iteration(&self, _: usize) -> Option<u64> {
+        self.horizon
     }
     fn finished(&self, _: usize) -> bool {
         self.now == self.stop
@@ -249,6 +254,13 @@ impl RunningSimulation for Batched {
 }
 
 fn batch(stop: u64, record: serde_json::Value) -> super::SimulationExecution<Batched> {
+    horizon_batch(stop, record, None).unwrap()
+}
+fn horizon_batch(
+    stop: u64,
+    record: serde_json::Value,
+    horizon: Option<u64>,
+) -> UnitResult<super::SimulationExecution<Batched>> {
     let schema = Batched::observation_schema().resolve().unwrap();
     let params = ResolvedExecutionUnitParameters::new(
         "batch".into(),
@@ -262,12 +274,28 @@ fn batch(stop: u64, record: serde_json::Value) -> super::SimulationExecution<Bat
         record: serde_json::from_value(record).unwrap(),
     }));
     super::initialize_simulation::<Batched>(
-        stop,
+        (stop, horizon),
         &schema,
         &InitializationContext::new(None, 0, "run", "batch"),
         &params,
     )
-    .unwrap()
+}
+
+#[test]
+fn member_horizon_limits_batches_and_rejects_invalid_boundaries() {
+    let make = |n| horizon_batch(200, json!({"stats":{"every_iterations":150}}), Some(n));
+    assert!(make(99).is_err());
+    assert!(make(201).is_err());
+    let init = make(100).unwrap();
+    assert!(init.member(0).unwrap().completion().is_some());
+    let mut unit = make(112).unwrap();
+    assert_eq!(unit.member(0).unwrap().target_iteration(), Some(112));
+    unit.step().unwrap();
+    assert_eq!(unit.model().limit, 12);
+    assert!(unit.member(0).unwrap().completion().is_some());
+    let mut changed = make(120).unwrap();
+    changed.model().horizon = Some(150);
+    assert!(changed.step().is_err());
 }
 
 #[test]

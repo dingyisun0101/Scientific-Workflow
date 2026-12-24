@@ -31,7 +31,7 @@ compute 0.3.0 and conflict with this version.
 
 ```toml
 [dependencies]
-scientific-workflow = { version = "0.20.0", features = ["staged-suite"] }
+scientific-workflow = { version = "0.20.1", features = ["staged-suite"] }
 ```
 
 ## Authoring and migration
@@ -71,6 +71,14 @@ stay frozen. Initialization may complete immediately. Respect the earliest of
 the next sample, model stop and bounded return to Workflow. A batch-capable
 model must check earlier scientific stops internally. The driver checks for
 cancellation at boundaries. A failed call never generates a successful sample.
+
+In Workflow 0.20.1 a deferred model may declare an absolute
+`member_target_iteration(index)` within the study ceiling. The target stays
+fixed after initialization. The earliest live member target also limits a
+batch. A model can still stop early through `finished(index)` and expose
+structured `completion_reason(index)` metadata at its terminal boundary.
+The recording retains this evidence for initial, early and target completion.
+Defaults preserve the study target and omit a reason.
 
 Select due outputs once per member at the actual boundary, include terminal
 samples and deduplicate overlaps. Default collection calls an individual

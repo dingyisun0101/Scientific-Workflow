@@ -1,4 +1,4 @@
-# Workspace API — Rust 0.20.0
+# Workspace API — Rust 0.20.1
 
 Private bounded local capture, queues, spools, materializations and process guards.
 
@@ -20,5 +20,5 @@ let lease = archive.materialize("inputs", std::path::Path::new("/cache"), 1_000_
 
 Authoritative scientific storage or user input mutation. Implementation children are private. Public and crate-private peer
 contracts are exposed only through the owning root. See the repository's
-[API map](https://github.com/dingyisun0101/Scientific-Workflow/blob/v0.20.0/docs/reference/rust-api.md)
+[API map](https://github.com/dingyisun0101/Scientific-Workflow/blob/v0.20.1/docs/reference/rust-api.md)
 and breaking migration for complete integration requirements.

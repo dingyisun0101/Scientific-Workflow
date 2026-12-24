@@ -8,6 +8,15 @@ See [the 0.18.1 qualification](patch-0.18.1-validation.md),
 [the generation upgrade record](upgrade-validation.md) for observed results
 and the limits of provider qualification.
 
+## Member completion patch
+
+Workflow 0.20.1 adds checks for unequal targets, a member complete at
+initialization, early scientific stops, nested terminal metadata and
+invalid or changing targets. Run the same pair with default features and
+with `--features staged-suite`. The 0.20.0 hosted run timed out in the
+full reproduction fixture after 90 seconds. Only that replay gets a 300 s
+limit. The release CI omits debug sections in captured executables.
+
 ## Workload upgrade
 
 These results cover Workflow 0.20.0 and the staged-compute 0.3.1 resource

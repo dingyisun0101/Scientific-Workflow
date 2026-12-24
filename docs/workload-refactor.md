@@ -19,7 +19,7 @@ for the local implementation and remaining qualification limits.
 
 ## Release versions
 
-Workflow 0.20.0 uses macros 0.3.0 and optional staged-compute 0.3.1.
+Workflow 0.20.1 uses macros 0.3.0 and optional staged-compute 0.3.1.
 The coordinated staged-math 0.4.1 and staged-physics 0.2.1 patches update
 the exact dependency pins discussed in decision 11. The versions below
 identify the original review baseline.

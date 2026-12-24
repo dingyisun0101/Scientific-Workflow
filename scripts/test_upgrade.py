@@ -55,8 +55,8 @@ class UpgradeTests(unittest.TestCase):
     def write(self, name, value):
         (self.input / "wf_configs" / name).write_text(json.dumps(value))
 
-    def cli(self, *args, success=True):
-        result = subprocess.run([str(BINARY), *map(str, args)], capture_output=True, text=True, timeout=90)
+    def cli(self, *args, success=True, timeout=90):
+        result = subprocess.run([str(BINARY), *map(str, args)], capture_output=True, text=True, timeout=timeout)
         if success:
             self.assertEqual(result.returncode, 0, result.stderr)
         return result
@@ -357,7 +357,7 @@ print(json.dumps({'passed':len(a)==1 and a==b,'report':{'reference':a,'replay':b
         # The authored comparison is now deliberately different. Replay must use
         # its captured original and the retained explicit criteria.
         comparison.write_text("raise RuntimeError('uncaptured comparison must never execute')")
-        report=json.loads(self.cli("seal",self.input/"wf_configs/runtime.json",handle["run_id"],self.root/"m","--apply","--reproduce").stdout)
+        report=json.loads(self.cli("seal",self.input/"wf_configs/runtime.json",handle["run_id"],self.root/"m","--apply","--reproduce",timeout=300).stdout)
         self.assertTrue(report["reproduction"]["passed"])
         self.assertEqual(report["reproduction"]["criteria"]["study"]["comparison"],"exact SHA-256 equality")
         self.assertIsNotNone(report["reproduction_record"])

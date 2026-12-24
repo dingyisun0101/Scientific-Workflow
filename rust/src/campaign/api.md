@@ -1,4 +1,4 @@
-# Campaign API — Rust 0.20.0
+# Campaign API — Rust 0.20.1
 
 Immutable ordered campaign intent.
 
@@ -21,5 +21,5 @@ plan.check()?;
 
 Cross-study parallel scheduling or a campaign-level compute budget. Implementation children are private. Public and crate-private peer
 contracts are exposed only through the owning root. See the repository's
-[API map](https://github.com/dingyisun0101/Scientific-Workflow/blob/v0.20.0/docs/reference/rust-api.md)
+[API map](https://github.com/dingyisun0101/Scientific-Workflow/blob/v0.20.1/docs/reference/rust-api.md)
 and breaking migration for complete integration requirements.

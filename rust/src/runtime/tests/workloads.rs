@@ -95,13 +95,19 @@ fn reject_conflicting_old_or_mismatched_workloads_before_start() {
     }
 }
 
-struct Pair([u64; 2]);
-#[crate::simulation("pair")]
+struct Pair([u64; 2], [serde_json::Map<String, Value>; 2]);
+#[cfg_attr(feature = "staged-suite", crate::simulation("pair", staged))]
+#[cfg_attr(not(feature = "staged-suite"), crate::simulation("pair"))]
 impl Simulation for Pair {
     type Parameters = Value;
     type Running = Self;
     fn define(_: Value) -> UnitResult<Self> {
-        Ok(Self([0, 0]))
+        Ok(Self(
+            [0, 0],
+            ["absorbed", "limit"].map(|kind| {
+                serde_json::from_value(json!({"kind":kind,"handoff":{"geometry":42}})).unwrap()
+            }),
+        ))
     }
     fn observation_schema() -> StateSchemaProvider {
         StateSchemaProvider::new(
@@ -131,8 +137,15 @@ impl RunningSimulation for Pair {
     fn time(&self) -> StateTime {
         self.member_time(1)
     }
+    fn member_target_iteration(&self, index: usize) -> Option<u64> {
+        Some([4, 2][index])
+    }
+    fn completion_reason(&self, index: usize) -> Option<&serde_json::Map<String, Value>> {
+        assert_eq!(self.0[index], index as u64 + 1);
+        Some(&self.1[index])
+    }
     fn finished(&self, index: usize) -> bool {
-        self.0[index] == index as u64 + 1
+        index == 0 && self.0[index] == 1
     }
     fn advance(&mut self) -> UnitResult {
         for index in 0..2 {
@@ -170,6 +183,18 @@ fn ensemble_records_short_and_long_once_and_preserves_empty_events() {
     for (member, last) in [("short", 1), ("long", 2)] {
         let entry = deps.recordings().member(member).one().unwrap();
         assert_eq!(entry.final_iteration(), last);
+        let metadata: Value =
+            serde_json::from_slice(&fs::read(entry.directory().join("metadata.json")).unwrap())
+                .unwrap();
+        let expected = if member == "short" {
+            "absorbed"
+        } else {
+            "limit"
+        };
+        assert_eq!(
+            metadata["terminal_metadata"]["completion_reason"],
+            json!({"kind":expected,"handoff":{"geometry":42}})
+        );
         assert_eq!(entry.latest::<u64>("value", "value").unwrap(), last);
         let mut steps = vec![];
         entry

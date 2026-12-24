@@ -4,7 +4,7 @@ For the schema 3 upgrade, follow the [workload architecture and migration contra
 
 Read this file before creating, configuring, running, analyzing, or migrating a
 Workflow application. Framework maintainers also read [../AGENTS.md](../AGENTS.md).
-Current contracts are Rust 0.20.0 / Python 0.8.0; follow [migration.md](migration.md)
+Current contracts are Rust 0.20.1 / Python 0.8.0; follow [migration.md](migration.md)
 for the fully breaking upgrade.
 
 ## Scientific ownership

@@ -1,3 +1,7 @@
 [workspace]
 members = ["rust", "macros", "examples/standalone_study", "examples/attractor_2d", "examples/dependency_pipeline", "examples/oscillator"]
 resolver = "3"
+
+# Capture, verification and replay hash complete binary and interpreter trees.
+[profile.dev.package.sha2]
+opt-level = 3

@@ -59,6 +59,19 @@ pub trait RunningSimulation: 'static {
     fn member_time(&self, _index: usize) -> StateTime {
         self.time()
     }
+    /// Absolute horizon for this member, fixed at initialization. The study
+    /// target is the upper bound and the default when this returns `None`.
+    fn member_target_iteration(&self, _index: usize) -> Option<u64> {
+        None
+    }
+    /// Structured terminal evidence, borrowed only for a completed member.
+    /// Returning a reason does not by itself declare scientific completion.
+    fn completion_reason(
+        &self,
+        _index: usize,
+    ) -> Option<&serde_json::Map<String, serde_json::Value>> {
+        None
+    }
     /// Scientific completion may precede the study target.
     fn finished(&self, _index: usize) -> bool {
         false
