@@ -16,6 +16,8 @@ invalid or changing targets. Run the same pair with default features and
 with `--features staged-suite`. The 0.20.0 hosted run timed out in the
 full reproduction fixture after 90 seconds. Only that replay gets a 300 s
 limit. The release CI omits debug sections in captured executables.
+The [0.20.1 run](https://github.com/dingyisun0101/Scientific-Workflow/actions/runs/51664450385)
+passed all steps. See [the registry consumer results](downstream-readiness.md#release-evidence).
 
 ## Workload upgrade
 

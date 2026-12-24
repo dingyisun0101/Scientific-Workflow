@@ -26,8 +26,9 @@ context for multiple plans. No scientific law belongs in Workflow.
 Only the staged adapter depends directly on staged-compute. Its resource
 guards require version 0.3.1. Use `staged::compute` for the linked types.
 Keep math and physics dependencies in the application. For deferred operations
-use staged-math 0.4.1 and staged-physics 0.2.1. Their previous releases pin
-compute 0.3.0 and conflict with this version.
+use [staged-math 0.4.2 and staged-physics 0.2.2](downstream-readiness.md).
+The 0.4.1 and 0.2.1 pair also uses compute 0.3.1. The earlier 0.4.0 and
+0.2.0 pair pins compute 0.3.0 and conflicts with this version.
 
 ```toml
 [dependencies]

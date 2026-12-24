@@ -1,5 +1,7 @@
 # Current package migration
 
+Start with the [verified versions and first comparisons](downstream-readiness.md).
+
 ## Move from study schema 2 to 3
 
 1. Update the runner and the study together. Use schema 3 and retain the
