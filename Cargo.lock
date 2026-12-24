@@ -1392,7 +1392,7 @@ dependencies = [
  "pyo3",
  "rayon",
  "reqwest",
- "scientific-workflow-macros 0.2.3 (registry+https://github.com/rust-lang/crates.io-index)",
+ "scientific-workflow-macros 0.2.3",
  "serde",
  "serde_json",
  "sha2",
@@ -1403,6 +1403,8 @@ dependencies = [
 [[package]]
 name = "scientific-workflow-macros"
 version = "0.2.3"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "3873ddfdd9aef10a391978fe89732da421f937f51be3be4b3184afd715b31bed"
 dependencies = [
  "proc-macro2",
  "quote",
@@ -1411,9 +1413,7 @@ dependencies = [
 
 [[package]]
 name = "scientific-workflow-macros"
-version = "0.2.3"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "3873ddfdd9aef10a391978fe89732da421f937f51be3be4b3184afd715b31bed"
+version = "0.3.0"
 dependencies = [
  "proc-macro2",
  "quote",

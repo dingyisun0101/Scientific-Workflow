@@ -1,40 +1,68 @@
-//! Declaration macros for `scientific-workflow`.
-
+//! Registration attributes for Scientific Workflow.
 use proc_macro::TokenStream;
-use quote::quote;
-use syn::{ItemImpl, LitStr, parse_macro_input};
+use quote::{format_ident, quote};
+use syn::{
+    ItemImpl, LitStr, Token,
+    parse::{Parse, ParseStream},
+    parse_macro_input,
+};
 
-/// Registers one `ExecutionUnit` implementation under a stable manifest key.
-#[proc_macro_attribute]
-pub fn execution_unit(attribute: TokenStream, item: TokenStream) -> TokenStream {
-    expand_registration(attribute, item)
+struct Registration {
+    key: LitStr,
+    staged: bool,
 }
-
-fn expand_registration(attribute: TokenStream, item: TokenStream) -> TokenStream {
-    let key = parse_macro_input!(attribute as LitStr);
-    let implementation = parse_macro_input!(item as ItemImpl);
-    let execution_unit_type = &implementation.self_ty;
-
-    quote! {
-        #implementation
-
-        ::scientific_workflow::__private::inventory::submit! {
-            ::scientific_workflow::__private::ExecutionUnitRegistration::new::<#execution_unit_type>(#key)
+impl Parse for Registration {
+    fn parse(input: ParseStream<'_>) -> syn::Result<Self> {
+        let key = input.parse()?;
+        let staged = !input.is_empty();
+        if staged {
+            input.parse::<Token![,]>()?;
+            let adapter: syn::Ident = input.parse()?;
+            if adapter != "staged" {
+                return Err(syn::Error::new(adapter.span(), "expected staged"));
+            }
         }
+        Ok(Self { key, staged })
     }
-    .into()
 }
 
-/// Registers a deferred `Simulation` implementation and generates its task bridge.
+/// Registers a simulation. Add a second argument, staged, for task-local runs.
 #[proc_macro_attribute]
 pub fn simulation(attribute: TokenStream, item: TokenStream) -> TokenStream {
-    let key = parse_macro_input!(attribute as LitStr);
+    register(attribute, item, "simulation")
+}
+
+/// Registers a calculation under a stable study key.
+#[proc_macro_attribute]
+pub fn calculation(attribute: TokenStream, item: TokenStream) -> TokenStream {
+    register(attribute, item, "calculation")
+}
+
+fn register(attribute: TokenStream, item: TokenStream, form: &str) -> TokenStream {
+    let Registration { key, staged } = parse_macro_input!(attribute as Registration);
     let implementation = parse_macro_input!(item as ItemImpl);
-    let simulation_type = &implementation.self_ty;
-    quote! {
+    let model = &implementation.self_ty;
+    let state = implementation.trait_.as_ref().is_some_and(|(path, _)| {
+        path.segments
+            .last()
+            .is_some_and(|s| s.ident == "StateSimulation")
+    });
+    let adapter = if staged {
+        format_ident!("staged")
+    } else {
+        format_ident!("native")
+    };
+    let constructor = if staged {
+        format_ident!("local_{}", form)
+    } else if state && form == "simulation" {
+        format_ident!("state")
+    } else {
+        format_ident!("{}", form)
+    };
+    quote!{
         #implementation
-        ::scientific_workflow::__private::inventory::submit! {
-            ::scientific_workflow::__private::ExecutionUnitRegistration::simulation::<#simulation_type>(#key)
+        ::scientific_workflow::__private::inventory::submit!{
+            ::scientific_workflow::__private::WorkloadRegistration::#constructor::<#model>(#key,::scientific_workflow::#adapter::ADAPTER)
         }
     }.into()
 }
