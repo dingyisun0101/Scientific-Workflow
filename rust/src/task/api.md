@@ -213,6 +213,11 @@ units also retain their configured task thread request.
 
 ## Advanced API
 
+Use `Bounded::new` for a task-local solve. Call `advance()` once per poll.
+Yield with `progress().await` at a complete work boundary. The adapter
+only supports immediately resumable calculations. Timers and I/O futures
+need an independent executor.
+
 ### Errors and failure atomicity
 
 User errors returned during unit-owned preflight prevent Study creation

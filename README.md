@@ -2,11 +2,16 @@
 
 Scientific Workflow runs configuration-driven scientific studies with linked Rust
 models, external programs, Python analysis, verified recordings, and reproducible
-retention. Rust 0.20.1 and Python 0.8.0 use **study schema 3** and version 4
+retention. Rust 0.21.0 and Python 0.8.0 use **study schema 3** and version 4
 task receipts. Read the [migration guide](docs/migration.md) before upgrading.
 One `scientific-workflow` package now contains the runtime, protocol, client, CLI,
 dashboard and native Python bridge. Cargo features select capabilities; the
 procedural macro remains a separate implementation crate.
+
+For self-contained experiments, [render a project](docs/guide/10-running-and-monitoring.md#linked-projects)
+with a named profile. Inspect per-study counts, run through the linked binary
+and export verified results with the same CLI. The [physics examples](https://github.com/dingyisun0101/numerical-methods-for-physics)
+show the full path from a model to a report.
 
 Author three files beneath an input-only study folder:
 

@@ -112,3 +112,12 @@ impl RunningSimulation for ManagedRun {
             .ok_or_else(|| format!("unbound staged observable {observable}"))?(&self.run)
     }
 }
+
+impl super::compute::Evolution for ManagedRun {
+    fn state(&self) -> &Run {
+        self.run()
+    }
+    fn advance(&mut self, steps: u64) -> UnitResult {
+        self.execute_steps(steps)
+    }
+}

@@ -14,7 +14,10 @@ type Reports = Arc<Mutex<Vec<Value>>>;
 /// Shared preparation environment. Cloning a plan retains its original grant.
 #[derive(Clone)]
 pub struct Context {
-    gpu: Option<(String, [u64; 4])>,
+    gpu: Option<(String, Option<[u64; 4]>)>,
+    threads: usize,
+    mixed: bool,
+    fallback: Option<String>,
     context: ExecutionContext,
     request: Placement,
     reports: Reports,
@@ -31,7 +34,7 @@ fn device(d: Device) -> compute::Device {
 impl Context {
     /// Build a host context. GPU preferences can fall back to host execution.
     pub fn new(ctx: &InitializationContext) -> UnitResult<Self> {
-        Self::build(ctx, None)
+        Self::build(ctx, None, None)
     }
 
     /// Supply an initialized provider's actual device and cost projection.
@@ -40,14 +43,47 @@ impl Context {
         identity: &str,
         cost: Projection,
     ) -> UnitResult<Self> {
-        Self::build(ctx, Some((identity, cost)))
+        Self::build(ctx, Some((identity, Some(cost))), None)
     }
 
-    fn build(ctx: &InitializationContext, gpu: Option<(&str, Projection)>) -> UnitResult<Self> {
+    /// Probe a device only after Workflow grants GPU eligibility. Use this
+    /// with explicit placement when there is no measured cost profile.
+    /// Initialization errors are recorded for preferred placement and fatal
+    /// when initialization or numerical placement is required.
+    pub fn discover<E: std::fmt::Display>(
+        ctx: &InitializationContext,
+        probe: impl FnOnce() -> Result<String, E>,
+    ) -> UnitResult<Self> {
+        let Some(grant) = ctx.gpu_allocation() else {
+            return Self::new(ctx);
+        };
+        match probe() {
+            Ok(id) if !id.trim().is_empty() => Self::build(ctx, Some((&id, None)), None),
+            Ok(_) => Err("empty device identity".into()),
+            Err(e)
+                if matches!(
+                    grant.options(),
+                    BackendOptions::Mixed {
+                        require_gpu: true,
+                        ..
+                    }
+                ) =>
+            {
+                Err(e.to_string().into())
+            }
+            Err(e) => Self::build(ctx, None, Some(e.to_string())),
+        }
+    }
+
+    fn build(
+        ctx: &InitializationContext,
+        gpu: Option<(&str, Option<Projection>)>,
+        fallback: Option<String>,
+    ) -> UnitResult<Self> {
         let key = gpu.map(|(id, c)| {
             (
                 id.to_owned(),
-                [c.cpu_ps, c.gpu_ps, c.cpu_fixed_ns, c.gpu_fixed_ns],
+                c.map(|v| [v.cpu_ps, v.gpu_ps, v.cpu_fixed_ns, v.gpu_fixed_ns]),
             )
         });
         let shared = ctx.shared_environment(|| {
@@ -74,7 +110,10 @@ impl Context {
                     {
                         return Err("GPU identity differs from admission".into());
                     }
-                    context = context.grant_gpu(cost);
+                    context = match cost {
+                        Some(c) => context.grant_gpu(c),
+                        None => context.grant_unpriced_gpu(),
+                    };
                     if let Some(limit) = gpu_memory_limit_bytes {
                         context = context.memory_limit(limit.get())
                     }
@@ -92,9 +131,9 @@ impl Context {
                 }
             }
             ctx.record_backend_environment(BackendEnvironment {
-                implementation: "staged-compute 0.3.1".into(),
+                implementation: "staged-compute 0.4.0".into(),
                 devices,
-                fallback: None,
+                fallback: fallback.clone(),
             })?;
             let selection = match ctx.placement() {
                 Placement::Auto => Selection::Automatic,
@@ -103,6 +142,9 @@ impl Context {
             };
             Ok(Self {
                 gpu: key.clone(),
+                threads: cpu.capacity(),
+                mixed: grant.is_some(),
+                fallback,
                 context: context.select_device(selection),
                 request: ctx.placement(),
                 reports: ctx.evidence(),
@@ -116,20 +158,35 @@ impl Context {
         Ok(shared)
     }
 
+    /// Snapshot the same per-plan and per-run evidence recorded by Workflow.
+    /// Restored prefixes are excluded and independent runs are counted separately.
+    pub fn report(&self) -> UnitResult<super::ExecutionReport> {
+        let facts = self
+            .reports
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .clone();
+        let plans = facts
+            .into_iter()
+            .map(serde_json::from_value)
+            .collect::<Result<Vec<_>, _>>()?;
+        super::ExecutionReport::summarize(
+            self.threads,
+            self.mixed,
+            self.request,
+            self.gpu.as_ref().map(|g| g.0.clone()),
+            self.fallback.clone(),
+            plans,
+        )
+    }
+
     /// Prepare and validate the complete recurring placement before execution.
     pub fn prepare(&self, program: &Program) -> UnitResult<Prepared> {
         let plan = program.prepare(&self.context)?;
-        let mut cpu = false;
-        let mut gpu = false;
-        for instruction in plan.instructions() {
-            cpu |= instruction.device() != compute::Device::Gpu;
-            gpu |= instruction.device() != compute::Device::Cpu;
-        }
-        let actual = match (cpu, gpu) {
-            (true, true) => Device::Mixed,
-            (false, true) => Device::Gpu,
-            (true, false) => Device::Cpu,
-            _ => return Err("empty staged plan".into()),
+        let actual = match plan.placement().ok_or("empty staged plan")? {
+            compute::Device::Cpu => Device::Cpu,
+            compute::Device::Gpu => Device::Gpu,
+            compute::Device::Mixed => Device::Mixed,
         };
         let fallback = self.request.check(actual)?;
         let mut reports = self.reports.lock().unwrap_or_else(|e| e.into_inner());
@@ -169,5 +226,15 @@ impl Prepared {
     pub fn start<'a>(&self, inputs: impl Into<Bindings<'a>>) -> UnitResult<ManagedRun> {
         let run = self.plan.instantiate(inputs)?;
         Ok(ManagedRun::new(run, self.reports.clone(), self.index))
+    }
+}
+
+impl compute::Executor for Context {
+    fn start(
+        &self,
+        program: &Program,
+        inputs: &compute::Inputs,
+    ) -> UnitResult<Box<dyn compute::Evolution>> {
+        Ok(Box::new(self.start(program, inputs)?))
     }
 }

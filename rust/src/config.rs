@@ -11,7 +11,6 @@ mod document;
 mod error;
 mod expansion;
 mod manifest;
-#[cfg(test)]
 pub(crate) use document::read_json as read_config_json;
 #[cfg(test)]
 pub(crate) use manifest::{ParsedManifest, parse as parse_manifest};

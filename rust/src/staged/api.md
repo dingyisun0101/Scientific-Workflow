@@ -9,6 +9,11 @@ Use `staged::compute` for the exact linked compute types.
 
 ## Advanced API
 
+Use `Context::discover` with a device probe. Only an admitted GPU grant
+invokes it. Pass the context as a compute `Executor`. Read `report()` after
+synchronization for provider, fallback, device and confirmed steps across all
+managed bindings. A device name alone cannot demonstrate GPU execution.
+
 `Context::new` shares a CPU pool across member factories. Use
 `Context::with_gpu` after initializing an admitted GPU provider.
 `prepare` validates placement and returns a guarded `Prepared` plan.

@@ -1,4 +1,4 @@
-# scientific-workflow 0.20.1
+# scientific-workflow 0.21.0
 
 Linux scientific execution library with immutable StudyPlan compilation, linked
 calculation and simulation registration, captured independent engines, versioned socket control,
@@ -15,9 +15,9 @@ Author required wf_configs/study.json (schema 3), runtime.json and parameters.js
 Start returns readiness unless --wait is supplied; the headless/dashboard interface
 is explicit. Runtime, transport, and writer construction are private.
 
-See the repository [guide](https://github.com/dingyisun0101/Scientific-Workflow/blob/v0.20.1/docs/README.md),
-[breaking migration](https://github.com/dingyisun0101/Scientific-Workflow/blob/v0.20.1/docs/migration.md),
-and [API map](https://github.com/dingyisun0101/Scientific-Workflow/blob/v0.20.1/docs/reference/rust-api.md).
+See the repository [guide](https://github.com/dingyisun0101/Scientific-Workflow/blob/v0.21.0/docs/README.md),
+[breaking migration](https://github.com/dingyisun0101/Scientific-Workflow/blob/v0.21.0/docs/migration.md),
+and [API map](https://github.com/dingyisun0101/Scientific-Workflow/blob/v0.21.0/docs/reference/rust-api.md).
 
 ## Cargo features
 
@@ -29,16 +29,16 @@ viewer when defaults are disabled. `cli` builds the controller; `full` includes
 all Rust tools. `python` enables the native companion bridge from this same crate.
 
 ```toml
-scientific-workflow = { version = "0.20.1", default-features = false, features = ["client"] }
+scientific-workflow = { version = "0.21.0", default-features = false, features = ["client"] }
 ```
 
 ```sh
-cargo install scientific-workflow --version 0.20.1 --features cli,dashboard --bins --locked
+cargo install scientific-workflow --version 0.21.0 --features cli,dashboard --bins --locked
 ```
 
 Progress persistence is coalesced off the model-stepping thread; lifecycle facts
 and final authoritative publication remain durable. See
-[package migration](https://github.com/dingyisun0101/Scientific-Workflow/blob/v0.20.1/docs/migration.md).
+[package migration](https://github.com/dingyisun0101/Scientific-Workflow/blob/v0.21.0/docs/migration.md).
 
 Deferred models can implement
 `simulation::Simulation` and register with `#[simulation("model-name")]`.

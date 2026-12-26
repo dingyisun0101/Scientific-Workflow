@@ -1,6 +1,6 @@
 [package]
 name = "scientific-workflow"
-version = "0.20.1"
+version = "0.21.0"
 edition = "2024"
 rust-version = "1.97"
 authors = ["Dingyi Sun"]
@@ -74,7 +74,7 @@ native = ["runtime"]
 staged-suite = ["runtime", "dep:staged-compute"]
 protocol = []
 client = ["protocol"]
-runtime = ["client", "dep:reqwest", "dep:erased-serde", "dep:fs4", "dep:inventory", "dep:libc", "dep:rayon", "dep:sha2", "dep:thiserror", "dep:time"]
+runtime = ["dep:tempfile", "client", "dep:reqwest", "dep:erased-serde", "dep:fs4", "dep:inventory", "dep:libc", "dep:rayon", "dep:sha2", "dep:thiserror", "dep:time"]
 macros = ["runtime", "dep:scientific-workflow-macros"]
 cli = ["runtime"]
 dashboard = ["client", "dep:crossterm"]
@@ -82,7 +82,8 @@ full = ["runtime", "native", "macros", "cli", "dashboard"]
 python = ["runtime", "dep:pyo3"]
 
 [dependencies]
-staged-compute = { version = "=0.3.1", optional = true, features = ["parallel"] }
+tempfile = { version = "3", optional = true }
+staged-compute = { version = "=0.4.0", optional = true, features = ["parallel"] }
 reqwest = { optional = true, version="0.13.5",default-features=false,features=["blocking","json","form","query","rustls"]}
 erased-serde = { version = "0.4.11", optional = true }
 fs4 = { optional = true,  version = "1.1.0", default-features = false, features = ["sync"] }

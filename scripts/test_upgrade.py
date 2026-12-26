@@ -88,6 +88,27 @@ class UpgradeTests(unittest.TestCase):
     def shell(self, code, **kwargs):
         return dict(program="/bin/sh", args=["-c", code], **kwargs)
 
+    def test_project_commands_and_verified_export(self):
+        self.write("quick.json", {})
+        (self.input / "wf_configs/runtime.json").unlink()
+        source = digest_tree(self.input)
+        output = self.root / "out"
+        args = [self.input, "--template", "--runner", BINARY,
+                "--profile", "quick", "--output", output]
+        check = json.loads(self.cli("check", *args).stdout)
+        self.assertEqual(check["members"][0]["programs"], 1)
+        self.assertFalse(output.exists())
+        self.cli("run", *args)
+        self.assertEqual(digest_tree(self.input), source)
+        storage = self.root / "storage.json"
+        storage.write_text(json.dumps(dict(backend="filesystem", root=str(output / "store"))))
+        run, = (output / "store").glob("*/manifest.json")
+        command = ["export", storage, run.parent.name, self.root / "data"]
+        manifest = json.loads(self.cli(*command).stdout)
+        self.assertEqual(manifest["reused"], 0)
+        self.assertEqual(len(manifest["tasks"]), 1)
+        self.assertNotEqual(self.cli(*command, success=False).returncode, 0)
+
     def test_check_is_effect_free_and_rejects_old_layout(self):
         original = digest_tree(self.input)
         report = json.loads(self.cli("check", self.input).stdout)

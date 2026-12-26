@@ -8,6 +8,8 @@
 //! declarations are lowered by Config to the same program boundary. All use
 //! one private Task definition; adapters and execution ports remain crate-private.
 
+mod bounded;
+pub use bounded::{Bounded, progress};
 mod calculation;
 mod catalog;
 mod placement;

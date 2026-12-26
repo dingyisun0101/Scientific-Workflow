@@ -44,6 +44,8 @@ pub mod campaign;
 #[cfg(feature = "runtime")]
 mod engine;
 #[cfg(feature = "runtime")]
+pub mod project;
+#[cfg(feature = "runtime")]
 pub mod provenance;
 #[cfg(feature = "runtime")]
 pub mod registry;
@@ -99,8 +101,9 @@ pub fn run(project_root: &std::path::Path) -> Result<(), WorkflowError> {
 pub fn check(input: &std::path::Path) -> Result<CheckReport, WorkflowError> {
     if input.join("campaign.json").is_file() {
         let plan = campaign::CampaignPlan::load(input)?;
-        plan.check()?;
+        let members = plan.inspect()?;
         return Ok(CheckReport {
+            members,
             kind: "campaign".into(),
             studies: plan.studies().map(str::to_owned).collect(),
             tasks: None,
@@ -109,7 +112,38 @@ pub fn check(input: &std::path::Path) -> Result<CheckReport, WorkflowError> {
     }
     let study = study::StudyPlan::load(input)?;
     runtime::check_prerequisites(&study)?;
+    let summary = study.plan_summary();
+    let mut detail = StudyCheck {
+        id: "study".into(),
+        threads: study.threads(),
+        replicates: summary.replicate_count(),
+        calculations: 0,
+        simulations: 0,
+        programs: 0,
+        placements: Vec::new(),
+    };
+    for task in summary.phases().flat_map(|phase| phase.tasks()) {
+        let policy = match task.kind() {
+            study::PlannedTaskKind::Simulation { placement, .. } => {
+                detail.simulations += 1;
+                placement
+            }
+            study::PlannedTaskKind::Calculation { placement, .. } => {
+                detail.calculations += 1;
+                placement
+            }
+            _ => {
+                detail.programs += 1;
+                continue;
+            }
+        };
+        if !detail.placements.contains(&policy) {
+            detail.placements.push(policy);
+        }
+    }
+    detail.numerical_tasks()?;
     Ok(CheckReport {
+        members: vec![detail],
         kind: "study".into(),
         studies: vec!["study".into()],
         tasks: Some(study.plan_summary().phases().map(|p| p.tasks().len()).sum()),
@@ -120,6 +154,8 @@ pub fn check(input: &std::path::Path) -> Result<CheckReport, WorkflowError> {
 #[derive(Clone, Debug, serde::Serialize, serde::Deserialize)]
 #[cfg(feature = "runtime")]
 pub struct CheckReport {
+    /// Individual scientific plans with their own resource budgets.
+    pub members: Vec<StudyCheck>,
     /// StudyPlan or campaign.
     pub kind: String,
     /// Validated member identifiers, in declaration order.
@@ -128,6 +164,46 @@ pub struct CheckReport {
     pub tasks: Option<usize>,
     /// Standalone budget; campaigns have no shared compute budget.
     pub threads: Option<usize>,
+}
+
+/// Expanded graph for one member. Category counts are per replicate.
+#[cfg(feature = "runtime")]
+#[derive(Clone, Debug, serde::Serialize, serde::Deserialize)]
+pub struct StudyCheck {
+    /// Local identifier from the campaign.
+    pub id: String,
+    /// Host budget for this member.
+    pub threads: usize,
+    /// Number of graph instances.
+    pub replicates: u64,
+    /// Linked calculation tasks per graph.
+    pub calculations: u64,
+    /// Linked simulations per graph.
+    pub simulations: u64,
+    /// Analysis or other external tasks per graph.
+    pub programs: u64,
+    /// Distinct authored placements. These do not predict actual dispatch.
+    pub placements: Vec<Placement>,
+}
+#[cfg(feature = "runtime")]
+impl StudyCheck {
+    /// Total numerical tasks over this member's replicates, excluding programs.
+    pub fn numerical_tasks(&self) -> std::io::Result<u64> {
+        self.calculations
+            .checked_add(self.simulations)
+            .and_then(|n| n.checked_mul(self.replicates))
+            .ok_or_else(|| std::io::Error::other("numerical task count overflow"))
+    }
+}
+#[cfg(feature = "runtime")]
+impl CheckReport {
+    /// Total numerical tasks in the entire study or campaign.
+    pub fn numerical_tasks(&self) -> std::io::Result<u64> {
+        self.members.iter().try_fold(0u64, |n, p| {
+            n.checked_add(p.numerical_tasks()?)
+                .ok_or_else(|| std::io::Error::other("campaign task count overflow"))
+        })
+    }
 }
 
 /// Captures inputs and starts an independent engine, returning after socket readiness.

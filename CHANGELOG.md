@@ -1,5 +1,17 @@
 # Changelog
 
+## Rust 0.21.0
+
+- Render configuration-only projects with profiles and per-task placement defaults.
+  Use the linked runner for inspection and execution. Checks now include every
+  campaign member, its resource budget and its expanded numerical task count.
+- Export verified processed results with the active task and reuse inventory.
+  The archive owns receipt resolution. Study schema 3, receipts v4, the
+  0.3.0 macros and the Python 0.8.0 companion are unchanged.
+- Enable `staged-suite` for staged-compute 0.4.0. Pass the admitted context
+  directly to models, discover devices lazily and read typed execution reports.
+  Cooperative calculations can yield progress without a custom future driver.
+
 ## Rust 0.20.1
 
 - Deferred simulations can supply per-member iteration targets and structured

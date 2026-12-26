@@ -37,6 +37,9 @@ fn failed_host_batch_has_eleven_confirmed_steps() -> UnitResult {
     assert!(run.execute_steps(16).is_err());
     assert_eq!(run.time().iteration(), 11);
     assert!(run.run().is_valid());
+    let stats = context.report()?;
+    assert_eq!((stats.confirmed_steps, stats.gpu_steps), (11, 0));
+    assert!(stats.fallback.is_some());
     let reports = init.evidence();
     let report = reports.lock().unwrap();
     assert_eq!(report[0]["runs"][0]["confirmed_steps"], 11);
@@ -65,7 +68,7 @@ fn detached_resume_needs_compatible_schema_and_fresh_admission() -> UnitResult {
     let mut schema = fresh.plan().checkpoint_schema("counter", 1)?;
     schema.field("x", &x)?;
     let mut run = fresh.start(inputs(&x)?)?.resume(&schema.import(&bytes)?)?;
-    run.advance()?;
+    RunningSimulation::advance(&mut run)?;
     assert_eq!(run.time().iteration(), 5);
     assert_eq!(
         init.evidence().lock().unwrap()[0]["runs"][0]["confirmed_steps"],
@@ -116,7 +119,10 @@ fn invalid_resident_failure_cannot_be_observed_or_saved() -> UnitResult {
     assert!(!run.run().is_valid());
     assert!(run.run().checkpoint().is_err());
     assert!(run.run().observe(&x).is_err());
-    assert!(run.advance().is_err());
+    assert!(RunningSimulation::advance(&mut run).is_err());
+    let stats = ctx.report()?;
+    assert!(!stats.plans[0].runs[0].valid);
+    assert_eq!(stats.gpu_steps, 0);
     let reports = init.evidence();
     let report = reports.lock().unwrap();
     assert_eq!(report[0]["runs"][0]["confirmed_steps"], 0);
@@ -135,10 +141,45 @@ fn custom_runs_share_environment_and_account_independently() -> UnitResult {
     a.execute_steps(1)?;
     b.execute_steps(2)?;
     let _unused = Context::new(&init)?.prepare(&program)?;
+    assert_eq!(ctx.report()?.confirmed_steps, 3);
     let reports = init.evidence();
     let ledger = reports.lock().unwrap();
     assert_eq!(ledger[0]["runs"][0]["confirmed_steps"], 1);
     assert_eq!(ledger[0]["runs"][1]["confirmed_steps"], 2);
     assert!(ledger[1]["runs"].as_array().unwrap().is_empty());
+    Ok(())
+}
+
+#[test]
+fn discover_honors_admission_and_reports_failed_probes() -> UnitResult {
+    let cpu = host(Placement::Auto);
+    let ctx = Context::discover(&cpu, || -> Result<String> {
+        panic!("CPU-only grant probed the GPU")
+    })?;
+    let (program, x) = counter()?;
+    let mut run = super::compute::Executor::start(&ctx, &program, &inputs(&x)?)?;
+    run.advance(2)?;
+    assert_eq!(ctx.report()?.confirmed_steps, 2);
+    for require_gpu in [false, true] {
+        let init = host(Placement::Prefer(crate::Device::Gpu)).with_gpu_allocation(Some(
+            crate::GpuAllocation::new(
+                crate::BackendOptions::Mixed {
+                    gpu_device: None,
+                    gpu_memory_limit_bytes: None,
+                    require_gpu,
+                },
+                Arc::new(()),
+            ),
+        ));
+        let result = Context::discover(&init, || Err("missing driver"));
+        if require_gpu {
+            assert!(result.is_err())
+        } else {
+            assert_eq!(
+                result?.report()?.fallback.as_deref(),
+                Some("missing driver")
+            );
+        }
+    }
     Ok(())
 }

@@ -1,4 +1,4 @@
-# Client API — Rust 0.20.1
+# Client API — Rust 0.21.0
 
 ## Basic API
 

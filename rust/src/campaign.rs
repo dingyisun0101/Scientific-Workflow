@@ -37,6 +37,13 @@ impl CampaignPlan {
     }
     /// Validates every member through its model-linked runner. This never invokes start.
     pub fn check(&self) -> io::Result<()> {
+        self.inspect().map(|_| ())
+    }
+
+    /// Ask each linked runner to validate its own study. Preserve the
+    /// per-study budgets and replication counts in declaration order.
+    pub fn inspect(&self) -> io::Result<Vec<crate::StudyCheck>> {
+        let mut reports = Vec::new();
         for member in &self.declaration.studies {
             let runner = if member.runner.is_absolute() {
                 member.runner.clone()
@@ -54,7 +61,18 @@ impl CampaignPlan {
                     String::from_utf8_lossy(&result.stderr)
                 )));
             }
+            let report: crate::CheckReport =
+                serde_json::from_slice(&result.stdout).map_err(|e| {
+                    io::Error::other(format!("invalid check report from {}: {e}", member.id))
+                })?;
+            let [mut detail] = <[_; 1]>::try_from(report.members)
+                .map_err(|_| io::Error::other("expected one study report"))?;
+            if report.kind != "study" {
+                return Err(io::Error::other("expected a standalone study"));
+            }
+            detail.id = member.id.clone();
+            reports.push(detail);
         }
-        Ok(())
+        Ok(reports)
     }
 }

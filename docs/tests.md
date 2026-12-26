@@ -19,6 +19,15 @@ limit. The release CI omits debug sections in captured executables.
 The [0.20.1 run](https://github.com/dingyisun0101/Scientific-Workflow/actions/runs/51664450385)
 passed all steps. See [the registry consumer results](downstream-readiness.md#release-evidence).
 
+## Project launch and export
+
+The 0.21.0 checks cover the template renderer, campaign member scopes,
+cooperative progress, device probes and execution reporting. Run
+`python scripts/check_features.py` and the workspace tests with features
+`scientific-workflow/full,scientific-workflow/staged-suite`. After building
+the workspace binaries, run `scripts/test_upgrade.py` with the installed
+0.8.0 companion for the linked project and archive export regression.
+
 ## Workload upgrade
 
 These results cover Workflow 0.20.0 and the staged-compute 0.3.1 resource
