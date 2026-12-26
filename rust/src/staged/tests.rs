@@ -209,3 +209,28 @@ fn precision_is_applied_to_the_whole_program() -> UnitResult {
         Ok(())
     })
 }
+
+#[test]
+fn named_projection_uses_current_state_and_managed_progress() -> UnitResult {
+    let init = host(Placement::Auto);
+    let context = Context::new(&init)?;
+    let model = specialize!(context.manifest(), |fields, Real| {
+        state! { struct Position { x: Real } }
+        Initial::new((), Position { x: 1. })
+            .evolve("drift", |s, _| Position { x: s.x + 1. })
+            .manifest(fields, |s, t| (s.x as u64, t))?
+    });
+    let mut run = context
+        .start_named(model)?
+        .bind("x", |(x, t)| {
+            assert_eq!(x, t + 1);
+            x
+        })?
+        .into_run();
+    run.observe("x")?;
+    run.execute_steps(3)?;
+    run.observe("x")?;
+    assert!(run.observe("missing").is_err());
+    assert_eq!(context.report()?.confirmed_steps, 3);
+    Ok(())
+}

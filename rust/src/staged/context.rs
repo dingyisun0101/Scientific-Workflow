@@ -211,6 +211,16 @@ impl Context {
         })
     }
 
+    /// Admit a named model and bind study measurements from its sample.
+    /// The returned builder uses this context's grant and progress ledger.
+    pub fn start_named<O: 'static>(
+        &self,
+        simulation: compute::Simulation<O>,
+    ) -> UnitResult<super::NamedBindings<O>> {
+        let run = self.start(&simulation.program, &simulation.inputs)?;
+        Ok(super::NamedBindings::new(run, simulation))
+    }
+
     /// Prepare and bind an ordinary managed model in one call.
     pub fn start<'a>(
         &self,

@@ -1,4 +1,4 @@
-# Study API — Rust 0.22.0
+# Study API — Rust 0.22.1
 
 Effect-free binding of parsed declarations, linked registrations, schemas and observation plans.
 
@@ -23,5 +23,5 @@ println!("{}", plan.threads());
 
 Task execution, live status and destination mutation. Implementation children are private. Public and crate-private peer
 contracts are exposed only through the owning root. See the repository's
-[API map](https://github.com/dingyisun0101/Scientific-Workflow/blob/v0.22.0/docs/reference/rust-api.md)
+[API map](https://github.com/dingyisun0101/Scientific-Workflow/blob/v0.22.1/docs/reference/rust-api.md)
 and breaking migration for complete integration requirements.

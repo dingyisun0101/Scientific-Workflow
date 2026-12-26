@@ -6,7 +6,7 @@ mod report;
 pub use crate::simulation::{RunningSimulation, Simulation};
 pub use crate::{Calculation, CalculationStep};
 pub use context::{Context, Prepared};
-pub use managed::ManagedRun;
+pub use managed::{ManagedRun, NamedBindings};
 pub use report::{ExecutionReport, PlanReport, RunReport};
 pub use staged_compute as compute;
 #[cfg(test)]

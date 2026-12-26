@@ -24,14 +24,14 @@ context for multiple plans. No scientific law belongs in Workflow.
 | Defaults off, `client`, `protocol` or `dashboard` individually | Lightweight consumers |
 
 Only the staged adapter depends directly on staged-compute. Its resource
-guards require version 0.5.0. Use `staged::compute` for the linked types.
+guards require version 0.5.1. Use `staged::compute` for the linked types.
 Keep math and physics dependencies in the application. For deferred operations
 use [staged-math 0.6.0 and staged-physics 0.4.0](downstream-readiness.md).
 Use a single compute version across the whole runner so that executor types match.
 
 ```toml
 [dependencies]
-scientific-workflow = { version = "0.22.0", features = ["staged-suite"] }
+scientific-workflow = { version = "0.22.1", features = ["staged-suite"] }
 ```
 
 ## Authoring and migration
@@ -72,7 +72,7 @@ the next sample, model stop and bounded return to Workflow. A batch-capable
 model must check earlier scientific stops internally. The driver checks for
 cancellation at boundaries. A failed call never generates a successful sample.
 
-In Workflow 0.22.0 a deferred model may declare an absolute
+In Workflow 0.22.1 a deferred model may declare an absolute
 `member_target_iteration(index)` within the study ceiling. The target stays
 fixed after initialization. The earliest live member target also limits a
 batch. A model can still stop early through `finished(index)` and expose

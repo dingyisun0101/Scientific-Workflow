@@ -12,6 +12,43 @@ use std::{
     sync::{Arc, Mutex},
 };
 
+use std::rc::Rc;
+
+/// Bind projections of a named sample to study observables on the same run.
+/// Each requested observation reads the current state, including after resume.
+pub struct NamedBindings<O> {
+    run: ManagedRun,
+    simulation: Rc<super::compute::Simulation<O>>,
+}
+
+impl<O: 'static> NamedBindings<O> {
+    pub(super) fn new(run: ManagedRun, simulation: super::compute::Simulation<O>) -> Self {
+        Self {
+            run,
+            simulation: Rc::new(simulation),
+        }
+    }
+
+    /// Select an owned measurement from a named sample.
+    pub fn bind<T: serde::Serialize + Clone + Send + 'static>(
+        mut self,
+        name: &str,
+        select: impl Fn(O) -> T + 'static,
+    ) -> UnitResult<Self> {
+        let simulation = self.simulation.clone();
+        self.run.add(
+            name,
+            Box::new(move |run| Ok(Measurement::new(select(simulation.sample(run)?)))),
+        )?;
+        Ok(self)
+    }
+
+    /// Retain all bindings on the ordinary managed run.
+    pub fn into_run(self) -> ManagedRun {
+        self.run
+    }
+}
+
 type Read = Box<dyn Fn(&Run) -> UnitResult<Measurement>>;
 /// One suite step advances one scientific iteration. Use custom coordination
 /// for clocks with different semantics or scientific stops inside a batch.
@@ -51,14 +88,18 @@ impl ManagedRun {
     where
         O::Output: serde::Serialize + Clone + Send + 'static,
     {
+        self.add(
+            name,
+            Box::new(move |run| Ok(Measurement::new(run.observe(&observable)?))),
+        )?;
+        Ok(self)
+    }
+    fn add(&mut self, name: &str, read: Read) -> UnitResult {
         if name.trim().is_empty() || self.observables.contains_key(name) {
             return Err("invalid or duplicate observable".into());
         }
-        self.observables.insert(
-            name.into(),
-            Box::new(move |run| Ok(Measurement::new(run.observe(&observable)?))),
-        );
-        Ok(self)
+        self.observables.insert(name.into(), read);
+        Ok(())
     }
     /// Borrow the run for custom observation and checkpoint capture.
     pub fn run(&self) -> &Run {

@@ -3,8 +3,7 @@
 A preparation calculation chooses a deterministic initial direction. A
 simulation reads the result, advances a harmonic oscillator with symplectic
 Euler and records position every three steps and energy every four. Both
-streams include iteration 20. The [source](src/main.rs) uses a single step
-function for the native and staged implementations.
+streams include iteration 20. The [source](src/main.rs) uses a single [step function](src/algorithm.rs) for the native and staged implementations.
 
 Use the [Workflow workspace](../../docs/workload-architecture.md) and run
 these commands from the repository root. Each command starts a new local

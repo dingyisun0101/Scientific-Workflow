@@ -32,25 +32,37 @@ struct Oscillator {
     dt: f64,
 }
 
-fn step<
-    T: Copy + std::ops::Sub<Output = T> + std::ops::Add<Output = T> + std::ops::Mul<Output = T>,
->(
-    [x, v]: [T; 2],
-    dt: T,
-) -> [T; 2] {
-    let v = v - dt * x;
-    [x + dt * v, v]
+struct Sample {
+    position: f64,
+    energy: f64,
 }
 
 #[cfg(feature = "staged-suite")]
-fn position<T: Copy + Into<f64>>(state: &[T]) -> f64 {
-    state[0].into()
-}
+scientific_workflow::staged::compute::real_module! {
+    mod motion {
+        use super::super::Sample;
+        use scientific_workflow::{UnitResult, staged::compute};
+        compute::model! {
+            parameters Dynamics { dt: Real }
+            state Phase { position: Real, velocity: Real }
+        }
+        include!("algorithm.rs");
 
-fn energy<T: Copy + std::ops::Add<Output = T> + std::ops::Mul<Output = T> + Into<f64>>(
-    state: &[T],
-) -> f64 {
-    0.5 * (state[0] * state[0] + state[1] * state[1]).into()
+        pub(crate) fn prepare(fields: Fields, [x, v]: [f64; 2], dt: f64)
+            -> UnitResult<compute::Simulation<Sample>>
+        {
+            let dt = dt as Real;
+            if !(0.0 < dt && dt < 2.0) {
+                return Err("dt outside resolved range".into());
+            }
+            let initial = Phase { position: x as Real, velocity: v as Real };
+            if !initial.position.is_finite() || !initial.velocity.is_finite() {
+                return Err("initial state outside resolved range".into());
+            }
+            Ok(Dynamics { dt }.initialize(initial).evolve("oscillator", step)
+                .manifest(fields, |s, _| sample(s))?)
+        }
+    }
 }
 
 #[cfg_attr(feature = "staged-suite", simulation("oscillator", staged))]
@@ -84,9 +96,10 @@ impl Simulation for Oscillator {
             if ctx.precision() != scientific_workflow::Precision::Double {
                 return Err("build with staged-suite for f32".into());
             }
+            let [position, velocity] = state;
             Ok(Native {
-                state,
-                dt: self.dt,
+                state: Phase { position, velocity },
+                dynamics: Dynamics { dt: self.dt },
                 iteration: 0,
             })
         }
@@ -94,39 +107,39 @@ impl Simulation for Oscillator {
         {
             use scientific_workflow::staged::{
                 Context,
-                compute::{Executor, Inputs, specialize},
+                compute::{Executor, specialize},
             };
             let context = Context::new(ctx)?;
-            specialize!(context.manifest(), |fields, Real| {
-                let mut field = fields.real([2])?;
-                let dt = self.dt as Real;
-                if !(0.0 < dt && dt < 2.0) {
-                    return Err("dt outside resolved range".into());
-                }
-                let update = fields.ordered(&mut field, |mut target| {
-                    target.update("oscillator", move |old, next| {
-                        next.copy_from_slice(&step([old[0], old[1]], dt));
-                        Ok(())
-                    })
-                })?;
-                let position = fields.measure("position", &field, |x| Ok(position(x)));
-                let energy = fields.measure("energy", &field, |x| Ok(energy(x)));
-                let mut inputs = Inputs::new();
-                inputs.bind(&field, state.map(|x| x as Real))?;
-                context
-                    .start(&fields.program().transition(update), inputs)?
-                    .batch(64.try_into()?)
-                    .bind("position", position)?
-                    .bind("energy", energy)
-            })
+            let simulation = specialize!(context.manifest(), motion, |fields, model| {
+                model::prepare(fields, state, self.dt)?
+            });
+            Ok(context
+                .start_named(simulation)?
+                .bind("position", |s| s.position)?
+                .bind("energy", |s| s.energy)?
+                .into_run()
+                .batch(64.try_into()?))
         }
     }
 }
 
 #[cfg(not(feature = "staged-suite"))]
-struct Native {
-    state: [f64; 2],
+#[derive(Clone, Copy)]
+struct Phase {
+    position: f64,
+    velocity: f64,
+}
+#[cfg(not(feature = "staged-suite"))]
+struct Dynamics {
     dt: f64,
+}
+#[cfg(not(feature = "staged-suite"))]
+include!("algorithm.rs");
+
+#[cfg(not(feature = "staged-suite"))]
+struct Native {
+    state: Phase,
+    dynamics: Dynamics,
     iteration: u64,
 }
 
@@ -136,14 +149,15 @@ impl RunningSimulation for Native {
         StateTime::from_iteration(self.iteration)
     }
     fn advance(&mut self) -> UnitResult {
-        self.state = step(self.state, self.dt);
+        self.state = step(self.state, &self.dynamics);
         self.iteration += 1;
         Ok(())
     }
     fn observe(&self, name: &str) -> UnitResult<simulation::Measurement> {
+        let value = sample(self.state);
         Ok(simulation::Measurement::new(match name {
-            "position" => self.state[0],
-            "energy" => energy(&self.state),
+            "position" => value.position,
+            "energy" => value.energy,
             _ => return Err("unknown measurement".into()),
         }))
     }

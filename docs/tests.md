@@ -21,6 +21,12 @@ passed all steps. See [the registry consumer results](downstream-readiness.md#re
 
 ## Precision at study preparation
 
+For 0.22.1 the oscillator used named state and study projections. Native,
+staged and mixed builds agreed exactly on initialization, seeds and all
+14 measurements at binary64. Staged and mixed builds also agreed at binary32.
+The staged runs reported 20 confirmed CPU steps. All-feature workspace tests,
+Clippy, rustdoc, the feature matrix and documentation checks passed.
+
 For 0.22.0, the linked mixed oscillator ran with identical inputs, seed and
 initial state in two studies differing only in precision. Both completed 20 CPU
 steps. The archived final positions were −0.8395143747329712 in binary32 and

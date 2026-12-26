@@ -1,4 +1,4 @@
-# Engine API — Rust 0.22.0
+# Engine API — Rust 0.22.1
 
 Private independent process bootstrap, journal, socket server, campaign bridge and reproduction coordinator.
 
@@ -27,5 +27,5 @@ let status = client.status()?;
 
 Scientific algorithms, dashboard rendering or public child-module imports. Implementation children are private. Public and crate-private peer
 contracts are exposed only through the owning root. See the repository's
-[API map](https://github.com/dingyisun0101/Scientific-Workflow/blob/v0.22.0/docs/reference/rust-api.md)
+[API map](https://github.com/dingyisun0101/Scientific-Workflow/blob/v0.22.1/docs/reference/rust-api.md)
 and breaking migration for complete integration requirements.

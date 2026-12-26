@@ -1,5 +1,12 @@
 # Changelog
 
+## Rust 0.22.1
+
+- Use `Context::start_named` to bind projections of a named staged-compute
+  0.5.1 sample. Batch limits, admission and confirmed-step reporting use
+  the same managed run. The oscillator shares one update across all builds.
+- Study schema, recording formats, macros and the Python package are unchanged.
+
 ## Rust 0.22.0
 
 - Set real precision in study schema 3 with `"precision": "f32"` or

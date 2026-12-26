@@ -9,6 +9,18 @@ Use `staged::compute` for the exact linked compute types.
 
 Import `staged::compute::Executor` and resolve the entire model once through `specialize!(context.manifest(), |fields, Real| { ... })`. The adapter rejects conflicting programs. ExecutionReport includes the study precision.
 
+For named state, declare the model with `compute::model!`. Attach its pure
+step with `initialize(initial).evolve("step", step)`. Call `manifest(fields, sample)`
+once to prepare storage at the configured precision. The adapter admits that
+program and binds study names to projections of its sample.
+
+```rust,ignore
+let run = context.start_named(simulation)?
+    .bind("position", |s| s.position)?
+    .bind("energy", |s| s.energy)?
+    .into_run();
+```
+
 ## Advanced API
 
 Use `Context::discover` with a device probe. Only an admitted GPU grant
