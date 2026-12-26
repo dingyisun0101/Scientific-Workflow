@@ -72,7 +72,7 @@ pub use scientific_workflow_macros::{calculation, simulation};
 pub use task::{
     BackendEnvironment, BackendOptions, Calculation, CalculationStep, ComputeRequirement,
     CpuAllocation, Device, GpuAllocation, InitializationContext, MemberCompletion, MemberView,
-    Placement, SeedError, UnitResult,
+    Placement, Precision, SeedError, UnitResult,
 };
 
 #[cfg(feature = "native")]
@@ -115,6 +115,7 @@ pub fn check(input: &std::path::Path) -> Result<CheckReport, WorkflowError> {
     let summary = study.plan_summary();
     let mut detail = StudyCheck {
         id: "study".into(),
+        precision: summary.precision(),
         threads: study.threads(),
         replicates: summary.replicate_count(),
         calculations: 0,
@@ -170,6 +171,8 @@ pub struct CheckReport {
 #[cfg(feature = "runtime")]
 #[derive(Clone, Debug, serde::Serialize, serde::Deserialize)]
 pub struct StudyCheck {
+    /// Study-wide real representation.
+    pub precision: Precision,
     /// Local identifier from the campaign.
     pub id: String,
     /// Host budget for this member.

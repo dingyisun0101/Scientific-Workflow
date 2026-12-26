@@ -4,7 +4,7 @@ This checkout implements [study schema 3](workload-architecture.md) and campaign
 schema 1. Start with the [oscillator](../examples/oscillator/README.md), the
 [authoring guide](guide/5-scientific-models.md) and the [migration steps](migration.md).
 The [decision record](workload-refactor.md) explains the twelve design choices.
-Use Rust 0.21.0 with Python 0.8.0. See the [release checks](tests.md#workload-upgrade).
+Use Rust 0.22.0 with Python 0.8.0. See the [release checks](tests.md#workload-upgrade).
 
 [Project templates](../rust/src/project/api.md) and [command examples](guide/10-running-and-monitoring.md#linked-projects) cover the one-command launch path.
 

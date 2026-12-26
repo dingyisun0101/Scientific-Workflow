@@ -7,6 +7,8 @@ Enable `staged-suite` and use `#[simulation("key", staged)]` or
 study and parameter declarations are independent of the adapter.
 Use `staged::compute` for the exact linked compute types.
 
+Import `staged::compute::Executor` and resolve the entire model once through `specialize!(context.manifest(), |fields, Real| { ... })`. The adapter rejects conflicting programs. ExecutionReport includes the study precision.
+
 ## Advanced API
 
 Use `Context::discover` with a device probe. Only an admitted GPU grant

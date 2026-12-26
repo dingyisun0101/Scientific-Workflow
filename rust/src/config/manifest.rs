@@ -70,6 +70,7 @@ pub(crate) enum FailurePolicy {
 /// The validated Workflow-owned portion of `wf_configs/study.json`.
 #[derive(Clone, Debug, PartialEq)]
 pub(crate) struct StudyManifest {
+    precision: crate::Precision,
     disk_pause_at: Option<f64>,
     workflow_schema: u64,
     active_phases: Box<[usize]>,
@@ -84,6 +85,9 @@ pub(crate) struct StudyManifest {
 }
 
 impl StudyManifest {
+    pub(crate) fn precision(&self) -> crate::Precision {
+        self.precision
+    }
     pub(crate) fn verification(&self) -> Option<&super::VerificationSpecification> {
         self.verification.as_ref()
     }
@@ -366,6 +370,7 @@ pub(crate) fn parse(
         ));
     }
     let manifest = StudyManifest {
+        precision: raw.precision,
         disk_pause_at: runtime.disk.pause_at_percent,
         workflow_schema: raw.workflow_schema,
         active_phases: active_phases.into_boxed_slice(),
@@ -814,6 +819,8 @@ fn validate_acyclic(path: &Path, phases: &[ParsedPhase]) -> Result<(), ConfigErr
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct RawStudy {
+    #[serde(default)]
+    precision: crate::Precision,
     workflow_schema: u64,
     #[serde(default)]
     paths: RawPaths,

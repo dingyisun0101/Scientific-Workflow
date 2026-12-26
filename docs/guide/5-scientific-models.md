@@ -1,5 +1,14 @@
 # 5. Scientific models
 
+## Select real precision for a study
+
+Put `"precision": "f32"` or `"precision": "f64"` beside `workflow_schema`
+in `wf_configs/study.json`. The default is binary64. All staged workloads
+share the choice for a study. Keep integer counters and random event indices exact.
+The staged executor supplies the resolved manifest at simulation preparation.
+Changing precision requires new results, even when task parameters and seeds
+are unchanged. See the [migration guide](../migration.md) for the model interface.
+
 For the schema 3 upgrade, follow the [workload architecture and migration contract](../workload-architecture.md).
 
 Choose a calculation for a value or a simulation for a trajectory. Either

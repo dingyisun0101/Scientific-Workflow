@@ -1,5 +1,14 @@
 # Changelog
 
+## Rust 0.22.0
+
+- Set real precision in study schema 3 with `"precision": "f32"` or
+  `"precision": "f64"`. Binary64 remains the default. Reuse checks compare
+  the effective precision. Inspection, initialization and run evidence expose it.
+- Use `Project::precision` to override rendered studies. The staged adapter
+  supplies a single manifest through staged-compute 0.5.0.
+- The macros, Python package and recording formats are unchanged.
+
 ## Rust 0.21.0
 
 - Render configuration-only projects with profiles and per-task placement defaults.

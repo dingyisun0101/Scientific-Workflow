@@ -4,7 +4,7 @@ For the schema 3 upgrade, follow the [workload architecture and migration contra
 
 Read this file before creating, configuring, running, analyzing, or migrating a
 Workflow application. Framework maintainers also read [../AGENTS.md](../AGENTS.md).
-Current contracts are Rust 0.21.0 / Python 0.8.0; follow [migration.md](migration.md)
+Current contracts are Rust 0.22.0 / Python 0.8.0; follow [migration.md](migration.md)
 for the fully breaking upgrade.
 
 ## Scientific ownership
@@ -112,3 +112,14 @@ and `record` in the study task, and scientific values in its parameters section.
 Use model-owned observable names. Do not create an authoritative host state mirror
 or initialize numerical state during effect-free model definition/preflight.
 Advanced StateSimulation remains appropriate for ensembles and custom coordination.
+
+## Study precision
+
+Set `"precision": "f32"` or `"precision": "f64"` at the root of
+`wf_configs/study.json`. The default is `f64`. The staged adapter supplies
+the selected representation through `Executor::manifest()`. Use
+`specialize!` once as the simulation is prepared. Placement and memory
+limits cannot change the choice. Native code can read
+`InitializationContext::precision()`. Verify that the algorithm supports
+the selected width before running it. The native-only oscillator requires
+binary64. The staged oscillator supports both widths.

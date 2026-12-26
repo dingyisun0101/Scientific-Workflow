@@ -63,6 +63,10 @@ fn comparable(mut snapshot: Value, npy_filter_is_input: bool) -> Value {
     if let Some(study) = snapshot.get_mut("study").and_then(Value::as_object_mut) {
         study.remove("active_phases");
         study.remove("reuse_from");
+        // Omission and an explicit default denote the same arithmetic.
+        study
+            .entry("precision")
+            .or_insert_with(|| serde_json::json!(crate::Precision::default()));
         // Allocation and host policy are provenance, not scientific inputs.
         for key in ["threads", "compute", "disk", "persistence"] {
             study.remove(key);
@@ -548,6 +552,18 @@ mod tests {
         );
     }
 
+    #[test]
+    fn precision_is_scientific_intent() {
+        let original = snapshot();
+        let mut changed = original.clone();
+        changed["study"]["precision"] = json!("f64");
+        assert_eq!(
+            comparable(original.clone(), false),
+            comparable(changed.clone(), false)
+        );
+        changed["study"]["precision"] = json!("f32");
+        assert_ne!(comparable(original, false), comparable(changed, false));
+    }
     #[test]
     fn scientific_inputs_and_other_phase_settings_still_must_match() {
         let original = snapshot();

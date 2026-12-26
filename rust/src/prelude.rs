@@ -11,7 +11,7 @@ pub use crate::state::{
 pub use crate::{
     BackendEnvironment, BackendOptions, Calculation, CalculationStep, ComputeRequirement,
     CpuAllocation, Device, GpuAllocation, InitializationContext, MemberCompletion, MemberView,
-    Placement, SeedError, UnitResult, WorkflowError, run,
+    Placement, Precision, SeedError, UnitResult, WorkflowError, run,
 };
 
 #[cfg(feature = "native")]

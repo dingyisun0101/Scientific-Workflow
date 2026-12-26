@@ -14,7 +14,7 @@ mod calculation;
 mod catalog;
 mod placement;
 pub use calculation::{Calculation, CalculationStep};
-pub use placement::{Device, Placement};
+pub use placement::{Device, Placement, Precision};
 mod context;
 pub use context::TaskContext;
 mod definition;

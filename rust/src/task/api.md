@@ -211,6 +211,8 @@ retains the Config-validated external thread request so Study can inspect it and
 Runtime can enforce the global compute budget; execution units declare compute ownership through `COMPUTE`; isolated native
 units also retain their configured task thread request.
 
+Read `InitializationContext::precision()` for native dispatch. A native implementation must handle the requested width or return a descriptive error.
+
 ## Advanced API
 
 Use `Bounded::new` for a task-local solve. Call `advance()` once per poll.

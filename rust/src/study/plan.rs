@@ -59,6 +59,7 @@ impl StudyPlan {
         let compute_mode = manifest.compute_mode();
         let replicate_policy = manifest.replicate_policy();
         let master_seed = manifest.master_seed();
+        let precision = manifest.precision();
         let persistence: PersistenceSpecification = manifest.persistence();
         let persistence_plan = PersistencePlan::local(
             persistence.chunk_target_bytes(),
@@ -80,6 +81,7 @@ impl StudyPlan {
                 threads,
                 compute_mode,
                 master_seed,
+                precision,
                 replicate_policy,
                 persistence_plan,
             }),
@@ -206,6 +208,7 @@ struct StudyInner {
     threads: usize,
     compute_mode: ComputeMode,
     master_seed: Option<u64>,
+    precision: crate::Precision,
     replicate_policy: ReplicatePolicy,
     persistence_plan: PersistencePlan,
 }
@@ -272,6 +275,10 @@ impl<'a> PlanSummary<'a> {
     /// not accidentally publish it.
     pub fn has_master_seed(self) -> bool {
         self.study.master_seed().is_some()
+    }
+    /// Real representation selected in study.json.
+    pub fn precision(self) -> crate::Precision {
+        self.study.inner.precision
     }
 
     /// Returns the effective local chunk rollover target in bytes.

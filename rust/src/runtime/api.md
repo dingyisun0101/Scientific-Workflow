@@ -1,4 +1,4 @@
-# Runtime API — Rust 0.21.0
+# Runtime API — Rust 0.22.0
 
 For the schema 3 upgrade, follow the [workload architecture and migration contract](../../../docs/workload-architecture.md).
 
@@ -7,6 +7,8 @@ Private active execution, scheduling, cooperative control, process ownership and
 ## Basic API
 
 No public execution API. Applications use root run/start/check and RunHandle. RuntimeError is reexported at the crate root.
+
+Study precision participates in scientific reuse and is recorded in workload provenance. Explicit binary64 and the omitted default are equivalent.
 
 ## Advanced API
 
@@ -26,5 +28,5 @@ let status = handle.wait()?;
 
 Parsing authored configuration, terminal rendering, backend transport and scientific algorithms. Implementation children are private. Public and crate-private peer
 contracts are exposed only through the owning root. See the repository's
-[API map](https://github.com/dingyisun0101/Scientific-Workflow/blob/v0.21.0/docs/reference/rust-api.md)
+[API map](https://github.com/dingyisun0101/Scientific-Workflow/blob/v0.22.0/docs/reference/rust-api.md)
 and breaking migration for complete integration requirements.

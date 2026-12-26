@@ -264,7 +264,11 @@ impl ProjectSpecification {
                                         timeout,
                                     )
                                     .with_simulation_plan(simulation.clone())
-                                    .with_workload(calculation, placement),
+                                    .with_workload(
+                                        calculation,
+                                        placement,
+                                        parsed.manifest.precision(),
+                                    ),
                                     state: state.clone(),
                                     threads,
                                 });

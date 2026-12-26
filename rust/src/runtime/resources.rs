@@ -378,7 +378,7 @@ mod tests {
     fn retained_staged_plan_blocks_readmission_until_last_clone() {
         use crate::staged::{
             Context,
-            compute::{Field, Program, Transition},
+            compute::{Counter, Executor},
         };
         let coordinator = ResourceCoordinator::new(4, ComputeMode::Auto);
         let request = TaskResourceRequirement::BackendManagedNativeCpu { threads: 4 };
@@ -386,15 +386,19 @@ mod tests {
         let init = crate::InitializationContext::new(None, 0, "a", "a")
             .with_cpu_allocation(lease.cpu_allocation());
         let ctx = Context::new(&init).unwrap();
-        let mut x = Field::<u64>::new([1]).unwrap();
-        let step = Transition::ordered(&mut x, |mut state| {
-            state.update("increment", |x, y| {
-                y[0] = x[0] + 1;
-                Ok(())
+        let mut x = ctx.manifest().field(Counter, [1]).unwrap();
+        let step = ctx
+            .manifest()
+            .ordered(&mut x, |mut state| {
+                state.update("increment", |x, y| {
+                    y[0] = x[0] + 1;
+                    Ok(())
+                })
             })
-        })
-        .unwrap();
-        let plan = ctx.prepare(&Program::declare().transition(step)).unwrap();
+            .unwrap();
+        let plan = ctx
+            .prepare(&ctx.manifest().program().transition(step))
+            .unwrap();
         let escaped = plan.plan().clone();
         drop((lease, init, ctx, plan));
         assert!(coordinator.try_acquire(request).is_none());

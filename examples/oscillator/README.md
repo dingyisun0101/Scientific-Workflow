@@ -30,3 +30,14 @@ state, seed evidence, sample coordinates and values, and staged work counts.
 ```sh
 python3.14 examples/oscillator/verify.py /tmp/oscillator-native.json /tmp/oscillator-staged.json /tmp/oscillator-mixed.json
 ```
+
+## Study precision
+
+Set `"precision": "f32"` or `"precision": "f64"` at the root of
+`wf_configs/study.json`. The default is `f64`. The staged adapter supplies
+the selected representation through `Executor::manifest()`. Use
+`specialize!` once as the simulation is prepared. Placement and memory
+limits cannot change the choice. Native code can read
+`InitializationContext::precision()`. Verify that the algorithm supports
+the selected width before running it. The native-only oscillator requires
+binary64. The staged oscillator supports both widths.

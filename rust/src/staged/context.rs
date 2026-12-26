@@ -19,6 +19,7 @@ pub struct Context {
     mixed: bool,
     fallback: Option<String>,
     context: ExecutionContext,
+    precision: crate::Precision,
     request: Placement,
     reports: Reports,
 }
@@ -92,6 +93,10 @@ impl Context {
                 .ok_or("staged execution requires backend-managed CPU admission")?;
             let grant = ctx.gpu_allocation();
             let mut context = ExecutionContext::declare()
+                .with_precision(match ctx.precision() {
+                    crate::Precision::Single => compute::Precision::Single,
+                    crate::Precision::Double => compute::Precision::Double,
+                })
                 .with_resource_guard(Arc::new((cpu.clone(), grant.cloned())))
                 .cpu_workers(cpu.capacity().try_into()?)?;
             let mut devices = vec!["cpu".to_owned()];
@@ -131,7 +136,7 @@ impl Context {
                 }
             }
             ctx.record_backend_environment(BackendEnvironment {
-                implementation: "staged-compute 0.4.0".into(),
+                implementation: "staged-compute 0.5.0".into(),
                 devices,
                 fallback: fallback.clone(),
             })?;
@@ -146,10 +151,14 @@ impl Context {
                 mixed: grant.is_some(),
                 fallback,
                 context: context.select_device(selection),
+                precision: ctx.precision(),
                 request: ctx.placement(),
                 reports: ctx.evidence(),
             })
         })?;
+        if shared.precision != ctx.precision() {
+            return Err("incompatible precision in shared staged environment".into());
+        }
         if shared.gpu != key {
             return Err(
                 "workload already initialized a different staged provider or cost model".into(),
@@ -171,6 +180,7 @@ impl Context {
             .map(serde_json::from_value)
             .collect::<Result<Vec<_>, _>>()?;
         super::ExecutionReport::summarize(
+            self.precision,
             self.threads,
             self.mixed,
             self.request,
@@ -230,6 +240,9 @@ impl Prepared {
 }
 
 impl compute::Executor for Context {
+    fn manifest(&self) -> compute::Manifest {
+        self.context.manifest()
+    }
     fn start(
         &self,
         program: &Program,

@@ -20,6 +20,26 @@ fn disk_policy_and_npy_resource_limits_are_strict() {
     }});
     let parsed = parse(Path::new("wf_configs/study.json"), base.clone()).unwrap();
     assert_eq!(parsed.manifest.disk_pause_at(), Some(95.0));
+    assert_eq!(parsed.manifest.precision(), crate::Precision::Double);
+    let mut changed = base.clone();
+    changed["precision"] = json!("f32");
+    assert_eq!(
+        parse(Path::new("study.json"), changed.clone())
+            .unwrap()
+            .manifest
+            .precision(),
+        crate::Precision::Single
+    );
+    for invalid in [
+        json!("f16"),
+        json!("F32"),
+        json!(32),
+        json!(null),
+        json!({"real":"f32"}),
+    ] {
+        changed["precision"] = invalid;
+        assert!(parse(Path::new("study.json"), changed.clone()).is_err());
+    }
     let mut defaults = base.clone();
     defaults["phases"]["$npy"]
         .as_object_mut()

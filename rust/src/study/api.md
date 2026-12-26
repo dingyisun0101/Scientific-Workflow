@@ -1,10 +1,12 @@
-# Study API — Rust 0.21.0
+# Study API — Rust 0.22.0
 
 Effect-free binding of parsed declarations, linked registrations, schemas and observation plans.
 
 ## Basic API
 
 StudyPlan::load(&Path) compiles and preflights without initializing models or creating output.
+
+Use `PlanSummary::precision()` to inspect the resolved study-wide representation.
 
 ## Advanced API
 
@@ -21,5 +23,5 @@ println!("{}", plan.threads());
 
 Task execution, live status and destination mutation. Implementation children are private. Public and crate-private peer
 contracts are exposed only through the owning root. See the repository's
-[API map](https://github.com/dingyisun0101/Scientific-Workflow/blob/v0.21.0/docs/reference/rust-api.md)
+[API map](https://github.com/dingyisun0101/Scientific-Workflow/blob/v0.22.0/docs/reference/rust-api.md)
 and breaking migration for complete integration requirements.

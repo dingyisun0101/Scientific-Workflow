@@ -8,11 +8,11 @@ Each model still needs its own scientific comparison during migration.
 
 | Package | Verified release | Selection |
 | --- | --- | --- |
-| [scientific-workflow](https://crates.io/crates/scientific-workflow/0.21.0) | 0.21.0 | Defaults for native. Add `staged-suite` for mixed runners. For staged-only use `default-features = false` with `staged-suite` and `macros`. |
+| [scientific-workflow](https://crates.io/crates/scientific-workflow/0.22.0) | 0.22.0 | Defaults for native. Add `staged-suite` for mixed runners. For staged-only use `default-features = false` with `staged-suite` and `macros`. |
 | [scientific-workflow-macros](https://crates.io/crates/scientific-workflow-macros/0.3.0) | 0.3.0 | Selected by Workflow. |
-| [staged-compute](https://crates.io/crates/staged-compute/0.4.0) | 0.4.0 | Use `scientific_workflow::staged::compute` in the adapter. Host execution is built in. |
-| [staged-math](https://crates.io/crates/staged-math/0.5.0) | 0.5.0 | Select `fourier`, `linear-algebra` and `discrete` independently. Add `deferred` for field transforms or `parallel` for the worker pool and tensor support. |
-| [staged-physics](https://crates.io/crates/staged-physics/0.3.0) | 0.3.0 | Select `chain`, `particles` or `discrete`. `parallel` enables chains and particles. `cuda` enables supported device implementations. |
+| [staged-compute](https://crates.io/crates/staged-compute/0.5.0) | 0.5.0 | Use `scientific_workflow::staged::compute` in the adapter. Host execution is built in. |
+| [staged-math](https://crates.io/crates/staged-math/0.6.0) | 0.6.0 | Select `fourier`, `linear-algebra` and `discrete` independently. Add `deferred` for field transforms or `parallel` for the worker pool and tensor support. |
+| [staged-physics](https://crates.io/crates/staged-physics/0.4.0) | 0.4.0 | Select `chain`, `particles` or `discrete`. `parallel` enables chains and particles. `cuda` enables supported device implementations. |
 | [Python companion](https://github.com/dingyisun0101/Scientific-Workflow/releases/tag/v0.20.0) | 0.8.0 | Use the verified release wheel or source archive and [installation steps](guide/2-installation.md). |
 
 Pin application dependencies and commit the new lockfile. For example, a
@@ -20,9 +20,9 @@ mixed runner with discrete models and real spectra can start with
 
 ```toml
 [dependencies]
-scientific-workflow = { version = "=0.21.0", features = ["staged-suite"] }
-staged-math = { version = "=0.5.0", features = ["discrete", "fourier"] }
-staged-physics = { version = "=0.3.0", features = ["discrete"] }
+scientific-workflow = { version = "=0.22.0", features = ["staged-suite"] }
+staged-math = { version = "=0.6.0", features = ["discrete", "fourier"] }
+staged-physics = { version = "=0.4.0", features = ["discrete"] }
 ```
 
 Keep model libraries independent of the runner. Remove superseded Git pins and
@@ -38,9 +38,9 @@ operation owner and check its actual placement and dispatch counts.
 | Consumer | First change | Evidence to preserve |
 | --- | --- | --- |
 | [Numerical Methods for Physics](https://github.com/dingyisun0101/numerical-methods-for-physics) | Run one objective with `Project`. Pass the staged context into the model. Use the periodic chain and spectral program for device work. | Compare reported counts, numerical references, restart state and exported products on both CPU and CUDA builds. |
-| DSES Simulator | Port one paired ensemble to ordered [categorical sweeps](https://github.com/dingyisun0101/staged-physics/blob/v0.3.0/docs/DISCRETE.md). Share pairing events and separate the replacement streams. | Check counts after every event, effective replacements, checkpoint replay, independent stop reasons and one final sample per member. |
+| DSES Simulator | Port one paired ensemble to ordered [categorical sweeps](https://github.com/dingyisun0101/staged-physics/blob/v0.4.0/docs/DISCRETE.md). Share pairing events and separate the replacement streams. | Check counts after every event, effective replacements, checkpoint replay, independent stop reasons and one final sample per member. |
 | Fandong | Port a small graph with an isolated node and a threshold tie. Preserve edge order, the normalization rule and the strict comparison. | Compare Boolean state and influence per step, including a two-cycle. Preserve empty event updates and the independent full-state cadence. |
-| OmniFluid | Coordinate the root crate and its pilot. Start with one preparation result and a short evolution on the admitted context. Keep [particle geometry and persistent connections](https://github.com/dingyisun0101/staged-physics/blob/v0.3.0/docs/PARTICLES.md) distinct. | Check overlapping observations, bounded steps, checkpoint continuation and rejection of incompatible state. Report actual execution placement. |
+| OmniFluid | Coordinate the root crate and its pilot. Start with one preparation result and a short evolution on the admitted context. Keep [particle geometry and persistent connections](https://github.com/dingyisun0101/staged-physics/blob/v0.4.0/docs/PARTICLES.md) distinct. | Check overlapping observations, bounded steps, checkpoint continuation and rejection of incompatible state. Report actual execution placement. |
 
 For a simulation with unequal member horizons, implement
 `RunningSimulation::member_target_iteration` with a fixed absolute target

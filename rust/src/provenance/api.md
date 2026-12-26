@@ -1,4 +1,4 @@
-# Provenance API — Rust 0.21.0
+# Provenance API — Rust 0.22.0
 
 Frozen reproduction closure capture and integrity reporting.
 
@@ -23,5 +23,5 @@ let evidence = scientific_workflow::provenance::verify_reproduction(&archive)?;
 
 Inventing scientific comparison criteria or arbitrary environment/credential dumps. Implementation children are private. Public and crate-private peer
 contracts are exposed only through the owning root. See the repository's
-[API map](https://github.com/dingyisun0101/Scientific-Workflow/blob/v0.21.0/docs/reference/rust-api.md)
+[API map](https://github.com/dingyisun0101/Scientific-Workflow/blob/v0.22.0/docs/reference/rust-api.md)
 and breaking migration for complete integration requirements.

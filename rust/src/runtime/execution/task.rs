@@ -94,6 +94,11 @@ pub(super) fn run_task(
                 .expect("registered workload")
                 .adapter(),
         )
+        .with_precision(
+            task.execution_unit_provenance()
+                .expect("registered workload")
+                .precision(),
+        )
         .with_placement(
             task.execution_unit_provenance()
                 .expect("registered workload")
@@ -405,6 +410,7 @@ impl RuntimeTaskHost {
         }
         if let Some(context) = &self.initialization_context {
             provenance["adapter"] = serde_json::json!(context.adapter());
+            provenance["precision"] = serde_json::json!(context.precision());
             provenance["placement"] = serde_json::json!(context.placement());
             let evidence = context.evidence();
             let evidence = evidence.lock().unwrap_or_else(|e| e.into_inner());

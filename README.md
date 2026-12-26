@@ -2,7 +2,7 @@
 
 Scientific Workflow runs configuration-driven scientific studies with linked Rust
 models, external programs, Python analysis, verified recordings, and reproducible
-retention. Rust 0.21.0 and Python 0.8.0 use **study schema 3** and version 4
+retention. Rust 0.22.0 and Python 0.8.0 use **study schema 3** and version 4
 task receipts. Read the [migration guide](docs/migration.md) before upgrading.
 One `scientific-workflow` package now contains the runtime, protocol, client, CLI,
 dashboard and native Python bridge. Cargo features select capabilities; the
@@ -64,3 +64,14 @@ uses the captured comparison program and explicit study-owned criteria.
 
 Supported execution platform: Linux. Rust MSRV: 1.97. Python: 3.14+, with a native
 Rust artifact bridge. NumPy conversion additionally needs the `npy` extra.
+
+## Study precision
+
+Set `"precision": "f32"` or `"precision": "f64"` at the root of
+`wf_configs/study.json`. The default is `f64`. The staged adapter supplies
+the selected representation through `Executor::manifest()`. Use
+`specialize!` once as the simulation is prepared. Placement and memory
+limits cannot change the choice. Native code can read
+`InitializationContext::precision()`. Verify that the algorithm supports
+the selected width before running it. The native-only oscillator requires
+binary64. The staged oscillator supports both widths.

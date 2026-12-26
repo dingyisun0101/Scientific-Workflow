@@ -22,6 +22,7 @@ pub struct Project {
     profile: Option<String>,
     threads: usize,
     device: Option<bool>,
+    precision: Option<crate::Precision>,
     placement: Option<(Vec<String>, Placement)>,
     reuse: Option<Value>,
     parallel: bool,
@@ -84,6 +85,7 @@ impl Project {
             runner: std::env::current_exe()?,
             threads: std::thread::available_parallelism()?.get(),
             device: None,
+            precision: None,
             placement: None,
             profile: None,
             reuse: None,
@@ -123,6 +125,12 @@ impl Project {
         self.device = Some(require_device);
         self
     }
+    /// Explicitly override the scientific precision of each rendered study.
+    /// Without an override the authored study value (default binary64) wins.
+    pub fn precision(mut self, value: crate::Precision) -> Self {
+        self.precision = Some(value);
+        self
+    }
     /// Supply a placement default for these workload names, or all if empty.
     /// Explicit authored placements always take precedence.
     #[must_use]
@@ -156,6 +164,13 @@ impl Project {
         data
     }
     fn graph(&self, graph: &mut Value) -> UnitResult {
+        if let Some(precision) = self.precision {
+            let study = graph.as_object_mut().ok_or("expected study object")?;
+            if let Some(authored) = study.get("precision") {
+                serde_json::from_value::<crate::Precision>(authored.clone())?;
+            }
+            study.insert("precision".into(), json!(precision));
+        }
         let phases = graph
             .get_mut("phases")
             .and_then(Value::as_object_mut)
@@ -321,7 +336,10 @@ mod tests {
         assert_eq!(Project::studies(&input)?, vec!["first"]);
         assert!(project()?.profile("../oops").is_err());
         assert!(project()?.render(Some("unknown")).is_err());
-        let p = project()?.profile("tiny")?.parallel_sweeps();
+        let p = project()?
+            .profile("tiny")?
+            .parallel_sweeps()
+            .precision(crate::Precision::Single);
         let rendered = p.render_with(Some("first"), |_, params| {
             params["n"] = json!(2);
             Ok(())
@@ -331,6 +349,15 @@ mod tests {
             2
         );
         assert_eq!(read_config_json(&cfg.join("tiny.json"))?["n"], 1);
+        assert_eq!(
+            read_config_json(&rendered.input().join("wf_configs/study.json"))?["precision"],
+            "f32"
+        );
+        assert!(
+            read_config_json(&cfg.join("study.json"))?
+                .get("precision")
+                .is_none()
+        );
         assert!(!out.exists());
         for other in [
             json!({"id":"second","input":"a"}),

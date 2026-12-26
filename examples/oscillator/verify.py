@@ -7,7 +7,7 @@ from scientific_workflow import RecordingReader, open_run
 from scientific_workflow.dependencies import Dependencies
 
 
-def read(handle_file, preparation, evolution):
+def read(handle_file, preparation, evolution, precision="f64"):
     handle = json.loads(Path(handle_file).read_bytes())
     archive = open_run(handle["storage"], handle["run_id"])
     assert archive.manifest["outcome"] == "completed"
@@ -24,6 +24,7 @@ def read(handle_file, preparation, evolution):
     initial = result.result()
     envelope = json.loads(b"".join(result.artifacts().artifact("result.json").chunks()))
     assert envelope["compute"]["adapter"] == preparation
+    assert envelope["compute"]["precision"] == precision
     assert "final_iteration" not in tasks["initial"]["workload"]["members"][0]
     trajectory = deps.recordings().one()
     position = list(trajectory.series("position", "position"))
@@ -34,6 +35,7 @@ def read(handle_file, preparation, evolution):
     assert trajectory.final_iteration == 20
     compute = RecordingReader(trajectory.artifacts()).terminal_metadata["compute"]
     assert compute["adapter"] == evolution
+    assert compute["precision"] == precision
     if evolution == "staged-suite":
         assert compute["plans"][0]["placement"] == "cpu"
         assert compute["plans"][0]["runs"] == [

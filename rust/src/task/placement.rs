@@ -39,3 +39,35 @@ impl Placement {
         }
     }
 }
+
+/// Study-wide scientific representation. Device selection and available
+/// memory cannot lower this precision. Exact labels and counters are unaffected.
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq, Serialize, Deserialize)]
+pub enum Precision {
+    /// IEEE binary32.
+    #[serde(rename = "f32")]
+    Single,
+    /// IEEE binary64.
+    #[default]
+    #[serde(rename = "f64")]
+    Double,
+}
+impl Precision {
+    /// Canonical study configuration value.
+    pub const fn name(self) -> &'static str {
+        match self {
+            Self::Single => "f32",
+            Self::Double => "f64",
+        }
+    }
+}
+impl std::str::FromStr for Precision {
+    type Err = &'static str;
+    fn from_str(s: &str) -> Result<Self, Self::Err> {
+        match s {
+            "f32" => Ok(Self::Single),
+            "f64" => Ok(Self::Double),
+            _ => Err("precision must be f32 or f64"),
+        }
+    }
+}

@@ -32,14 +32,21 @@ impl ResolvedExecutionUnitParameters {
                 simulation: None,
                 calculation: false,
                 placement: crate::Placement::Auto,
+                precision: crate::Precision::default(),
             }),
         }
     }
 
-    pub(crate) fn with_workload(mut self, calculation: bool, placement: crate::Placement) -> Self {
+    pub(crate) fn with_workload(
+        mut self,
+        calculation: bool,
+        placement: crate::Placement,
+        precision: crate::Precision,
+    ) -> Self {
         let inner = Arc::get_mut(&mut self.inner).expect("fresh parameters");
         inner.calculation = calculation;
         inner.placement = placement;
+        inner.precision = precision;
         self
     }
 
@@ -48,6 +55,9 @@ impl ResolvedExecutionUnitParameters {
     }
     pub(crate) fn placement(&self) -> crate::Placement {
         self.inner.placement
+    }
+    pub(crate) fn precision(&self) -> crate::Precision {
+        self.inner.precision
     }
 
     /// Attaches Config's separately authored simulation run intent.
@@ -132,4 +142,5 @@ struct ResolvedExecutionUnitParametersInner {
     simulation: Option<super::SimulationPlan>,
     calculation: bool,
     placement: crate::Placement,
+    precision: crate::Precision,
 }

@@ -32,13 +32,25 @@ struct Oscillator {
     dt: f64,
 }
 
-fn step([x, v]: [f64; 2], dt: f64) -> [f64; 2] {
+fn step<
+    T: Copy + std::ops::Sub<Output = T> + std::ops::Add<Output = T> + std::ops::Mul<Output = T>,
+>(
+    [x, v]: [T; 2],
+    dt: T,
+) -> [T; 2] {
     let v = v - dt * x;
     [x + dt * v, v]
 }
 
-fn energy(state: &[f64]) -> f64 {
-    0.5 * (state[0] * state[0] + state[1] * state[1])
+#[cfg(feature = "staged-suite")]
+fn position<T: Copy + Into<f64>>(state: &[T]) -> f64 {
+    state[0].into()
+}
+
+fn energy<T: Copy + std::ops::Add<Output = T> + std::ops::Mul<Output = T> + Into<f64>>(
+    state: &[T],
+) -> f64 {
+    0.5 * (state[0] * state[0] + state[1] * state[1]).into()
 }
 
 #[cfg_attr(feature = "staged-suite", simulation("oscillator", staged))]
@@ -69,6 +81,9 @@ impl Simulation for Oscillator {
             .result::<[f64; 2]>()?;
         #[cfg(not(feature = "staged-suite"))]
         {
+            if ctx.precision() != scientific_workflow::Precision::Double {
+                return Err("build with staged-suite for f32".into());
+            }
             Ok(Native {
                 state,
                 dt: self.dt,
@@ -79,24 +94,31 @@ impl Simulation for Oscillator {
         {
             use scientific_workflow::staged::{
                 Context,
-                compute::{Field, Inputs, Measurement, Program, Transition},
+                compute::{Executor, Inputs, specialize},
             };
-            let mut field = Field::<f64>::new([2])?;
-            let update = Transition::ordered(&mut field, |mut target| {
-                target.update("oscillator", move |old, next| {
-                    next.copy_from_slice(&step([old[0], old[1]], self.dt));
-                    Ok(())
-                })
-            })?;
-            let position = Measurement::new("position", &field, |x| Ok(x[0]));
-            let energy = Measurement::new("energy", &field, |x| Ok(energy(x)));
-            let mut inputs = Inputs::new();
-            inputs.bind(&field, state)?;
-            Context::new(ctx)?
-                .start(&Program::declare().transition(update), inputs)?
-                .batch(64.try_into()?)
-                .bind("position", position)?
-                .bind("energy", energy)
+            let context = Context::new(ctx)?;
+            specialize!(context.manifest(), |fields, Real| {
+                let mut field = fields.real([2])?;
+                let dt = self.dt as Real;
+                if !(0.0 < dt && dt < 2.0) {
+                    return Err("dt outside resolved range".into());
+                }
+                let update = fields.ordered(&mut field, |mut target| {
+                    target.update("oscillator", move |old, next| {
+                        next.copy_from_slice(&step([old[0], old[1]], dt));
+                        Ok(())
+                    })
+                })?;
+                let position = fields.measure("position", &field, |x| Ok(position(x)));
+                let energy = fields.measure("energy", &field, |x| Ok(energy(x)));
+                let mut inputs = Inputs::new();
+                inputs.bind(&field, state.map(|x| x as Real))?;
+                context
+                    .start(&fields.program().transition(update), inputs)?
+                    .batch(64.try_into()?)
+                    .bind("position", position)?
+                    .bind("energy", energy)
+            })
         }
     }
 }

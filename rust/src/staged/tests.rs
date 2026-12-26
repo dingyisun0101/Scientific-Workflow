@@ -10,8 +10,9 @@ fn host(request: Placement) -> InitializationContext {
 }
 
 fn counter() -> Result<(Program, Field<u64>)> {
-    let mut x = Field::<u64>::new([1])?;
-    let step = Transition::ordered(&mut x, |mut state| {
+    let manifest = ExecutionContext::declare().manifest();
+    let mut x = manifest.field(Counter, [1])?;
+    let step = manifest.ordered(&mut x, |mut state| {
         state.update("increment", |old, next| {
             if old[0] == 11 {
                 return Err(Error::Kernel("scientific stop"));
@@ -20,7 +21,7 @@ fn counter() -> Result<(Program, Field<u64>)> {
             Ok(())
         })
     })?;
-    Ok((Program::declare().transition(step), x))
+    Ok((manifest.program().transition(step), x))
 }
 fn inputs(x: &Field<u64>) -> Result<Inputs> {
     let mut inputs = Inputs::new();
@@ -107,7 +108,7 @@ fn invalid_resident_failure_cannot_be_observed_or_saved() -> UnitResult {
         },
     )?;
     let (program, x) = counter()?;
-    let mut fields = DeviceBindings::<FailingDevice>::new("mock", 1, 8);
+    let mut fields = program.manifest().device::<FailingDevice>("mock", 1, 8);
     let input = fields.state(&x, [1], |d| Ok(d.0.clone()))?;
     let program = program.with_device_block(
         fields,
@@ -182,4 +183,29 @@ fn discover_honors_admission_and_reports_failed_probes() -> UnitResult {
         }
     }
     Ok(())
+}
+
+#[test]
+fn precision_is_applied_to_the_whole_program() -> UnitResult {
+    let init = host(Placement::Auto).with_precision(crate::Precision::Single);
+    let ctx = Context::new(&init)?;
+    assert_eq!(ctx.manifest().precision(), Precision::Single);
+    assert_eq!(ctx.report()?.precision, crate::Precision::Single);
+    let (incompatible, _) = counter()?;
+    assert!(ctx.prepare(&incompatible).is_err());
+    specialize!(ctx.manifest(), |fields, Real| {
+        let mut x = fields.real([1])?;
+        let mut data = Inputs::new();
+        data.bind(&x, [16_777_216. as Real])?;
+        let step = fields.ordered(&mut x, |mut w| {
+            w.update("increment", |a, b| {
+                b[0] = a[0] + 1.;
+                Ok(())
+            })
+        })?;
+        let mut run = ctx.start(&fields.program().transition(step), data)?;
+        run.execute_steps(1)?;
+        assert_eq!(run.run().observe(&x)?, [16_777_216.]);
+        Ok(())
+    })
 }

@@ -27,6 +27,7 @@ pub struct InitializationContext {
     environment: Mutex<Option<Box<dyn std::any::Any + Send + Sync>>>,
     adapter: &'static str,
     placement: crate::Placement,
+    precision: crate::Precision,
     evidence: std::sync::Arc<Mutex<Vec<Value>>>,
     master_seed: Option<u64>,
     replicate_ordinal: u64,
@@ -67,6 +68,7 @@ impl InitializationContext {
             environment: Default::default(),
             adapter: "native",
             placement: crate::Placement::Auto,
+            precision: crate::Precision::default(),
             evidence: Default::default(),
             master_seed,
             replicate_ordinal,
@@ -133,6 +135,15 @@ impl InitializationContext {
     /// Workload policy restricted by this context's admission.
     pub fn placement(&self) -> crate::Placement {
         self.placement
+    }
+    pub(crate) fn with_precision(mut self, precision: crate::Precision) -> Self {
+        self.precision = precision;
+        self
+    }
+    /// Real representation requested by this study. A staged context applies
+    /// it automatically. Native units can dispatch here or reject unsupported widths.
+    pub fn precision(&self) -> crate::Precision {
+        self.precision
     }
 
     pub(crate) fn evidence(&self) -> std::sync::Arc<Mutex<Vec<Value>>> {

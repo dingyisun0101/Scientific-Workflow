@@ -24,14 +24,14 @@ context for multiple plans. No scientific law belongs in Workflow.
 | Defaults off, `client`, `protocol` or `dashboard` individually | Lightweight consumers |
 
 Only the staged adapter depends directly on staged-compute. Its resource
-guards require version 0.4.0. Use `staged::compute` for the linked types.
+guards require version 0.5.0. Use `staged::compute` for the linked types.
 Keep math and physics dependencies in the application. For deferred operations
-use [staged-math 0.5.0 and staged-physics 0.3.0](downstream-readiness.md).
+use [staged-math 0.6.0 and staged-physics 0.4.0](downstream-readiness.md).
 Use a single compute version across the whole runner so that executor types match.
 
 ```toml
 [dependencies]
-scientific-workflow = { version = "0.21.0", features = ["staged-suite"] }
+scientific-workflow = { version = "0.22.0", features = ["staged-suite"] }
 ```
 
 ## Authoring and migration
@@ -72,7 +72,7 @@ the next sample, model stop and bounded return to Workflow. A batch-capable
 model must check earlier scientific stops internally. The driver checks for
 cancellation at boundaries. A failed call never generates a successful sample.
 
-In Workflow 0.21.0 a deferred model may declare an absolute
+In Workflow 0.22.0 a deferred model may declare an absolute
 `member_target_iteration(index)` within the study ceiling. The target stays
 fixed after initialization. The earliest live member target also limits a
 batch. A model can still stop early through `finished(index)` and expose
@@ -119,3 +119,14 @@ Exercise all [reference cases](workload-refactor.md#12-of-12--acceptance-and-ver
 and independent feature selections. Check failure and cancellation, including
 reservation lifetime and invalid input. Report focused checks separately from
 cross-repository integration and measured performance.
+
+## Study precision
+
+Set `"precision": "f32"` or `"precision": "f64"` at the root of
+`wf_configs/study.json`. The default is `f64`. The staged adapter supplies
+the selected representation through `Executor::manifest()`. Use
+`specialize!` once as the simulation is prepared. Placement and memory
+limits cannot change the choice. Native code can read
+`InitializationContext::precision()`. Verify that the algorithm supports
+the selected width before running it. The native-only oscillator requires
+binary64. The staged oscillator supports both widths.

@@ -4,8 +4,8 @@ Use Linux, Rust 1.97+ and Python 3.14+. Runtime, client, protocol and tools are
 features of one Rust package; the attribute macro remains an implementation dependency.
 
 ```sh
-cargo add scientific-workflow@0.21.0
-cargo install scientific-workflow --version 0.21.0 --features cli,dashboard --bins --locked
+cargo add scientific-workflow@0.22.0
+cargo install scientific-workflow --version 0.22.0 --features cli,dashboard --bins --locked
 ```
 
 For a client or dashboard that excludes the engine, disable default features;
@@ -16,7 +16,7 @@ models live in another executable.
 
 Install the Python 0.8.0 native companion from the
 [release assets](https://github.com/dingyisun0101/Scientific-Workflow/releases/tag/v0.20.0)
-or build from a checkout of `v0.21.0` with the following commands.
+or build from a checkout of `v0.22.0` with the following commands.
 
 ```sh
 cargo build --workspace --features scientific-workflow/full --locked

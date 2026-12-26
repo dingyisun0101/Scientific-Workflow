@@ -19,6 +19,23 @@ limit. The release CI omits debug sections in captured executables.
 The [0.20.1 run](https://github.com/dingyisun0101/Scientific-Workflow/actions/runs/51664450385)
 passed all steps. See [the registry consumer results](downstream-readiness.md#release-evidence).
 
+## Precision at study preparation
+
+For 0.22.0, the linked mixed oscillator ran with identical inputs, seed and
+initial state in two studies differing only in precision. Both completed 20 CPU
+steps. The archived final positions were −0.8395143747329712 in binary32 and
+−0.8395142717921001 in binary64. The recording reader verified precision on
+the calculation and simulation, placement, iteration schedule and step count.
+The Config tests reject unknown widths and the reuse tests distinguish binary32
+from binary64. The staged adapter rejects a conflicting program before launch.
+
+The 0.22.0 workspace passed all-feature tests and Clippy, the two opt-in NPY
+tests, the feature matrix, rustdoc and link checks. The Python companion passed
+50 tests, the upgrade suite passed 17 cases and the local storage emulator
+passed four fault and readback cases. The nested site-packages pipeline
+retained its processed output after removal of the isolated workspace and
+interpreter. These tests did not use a live cloud account.
+
 ## Project launch and export
 
 The 0.21.0 checks cover the template renderer, campaign member scopes,

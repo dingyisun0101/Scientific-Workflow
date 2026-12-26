@@ -10,6 +10,8 @@ objective covering several studies. Use a regular input tree when tasks need
 relative data or interpreter files. Treat runner and program declarations as
 executable input and review them before use.
 
+Use `Project::precision(Precision::Single)` to override all rendered studies explicitly. Omit the call to keep the authored value. Read `StudyCheck.precision` to inspect the result.
+
 ## Advanced API
 
 Call `Project::studies` to list a campaign. Use `profile("quick")?` to select

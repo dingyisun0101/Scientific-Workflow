@@ -58,6 +58,9 @@ impl<'a> ExecutionUnitTaskProvenance<'a> {
     pub(crate) fn placement(&self) -> crate::Placement {
         self.parameters.placement()
     }
+    pub(crate) fn precision(&self) -> crate::Precision {
+        self.parameters.precision()
+    }
 
     pub(crate) fn adapter(&self) -> &'static str {
         self.adapter

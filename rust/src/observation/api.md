@@ -2,7 +2,7 @@
 
 For the schema 3 upgrade, follow the [workload architecture and migration contract](../../../docs/workload-architecture.md).
 
-This guide documents the `scientific-workflow` 0.21.0 subsystem contract.
+This guide documents the `scientific-workflow` 0.22.0 subsystem contract.
 
 The `observation` subsystem owns application-defined scientific observation: which
 state fields belong to which logical stream, how often iteration-based streams

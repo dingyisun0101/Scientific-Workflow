@@ -2,6 +2,29 @@
 
 Start with the [verified versions and first comparisons](downstream-readiness.md).
 
+## Move staged models to 0.22
+
+Set `precision` once at the top level of `wf_configs/study.json`. Use `"f32"`
+or `"f64"`. An omitted setting means `"f64"`. Unknown values, null and per-task
+precision overrides are rejected. Settings apply to every study replicate
+and parameter combination. An authored campaign can compare two precisions
+by using one study for each. The seed mapping stays fixed across that comparison.
+
+`Project::precision(Precision::Single)` changes the captured study without
+editing the template. Check `StudyCheck.precision` before launching. The
+staged context applies the setting when it receives the resource grant.
+Use `Executor::manifest()` at the boundary between model logic and simulation.
+Inside `specialize!` obtain state with `fields.real(shape)?`, operations with
+`fields.ordered(...)`, observations with `fields.measure(...)` and the program
+with `fields.program()`. Resolve all real parameters once in that same block.
+The [oscillator](../examples/oscillator/src/main.rs) illustrates this boundary.
+
+Changing the width invalidates reuse. Inspect the precision recorded with
+each task and the staged execution report. An incompatible program fails before
+execution. Native and external algorithms are application code. They must
+implement the requested arithmetic or reject unsupported values explicitly.
+Audit rounding error, solver tolerances and convergence again when switching.
+
 ## Move from study schema 2 to 3
 
 1. Update the runner and the study together. Use schema 3 and retain the

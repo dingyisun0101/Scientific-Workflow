@@ -34,6 +34,8 @@ pub struct PlanReport {
 /// The step counts refer to managed numerical work, excluding native operations.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct ExecutionReport {
+    /// Effective scientific precision for all bindings.
+    pub precision: crate::Precision,
     /// Granted host capacity.
     pub threads: usize,
     /// Resource policy, Cpu or Mixed.
@@ -57,6 +59,7 @@ pub struct ExecutionReport {
 }
 impl ExecutionReport {
     pub(super) fn summarize(
+        precision: crate::Precision,
         threads: usize,
         mixed: bool,
         preference: Placement,
@@ -88,6 +91,7 @@ impl ExecutionReport {
             }
         }
         Ok(Self {
+            precision,
             threads,
             mode: if mixed { "Mixed" } else { "Cpu" }.into(),
             preference,
